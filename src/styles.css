@@ -93,8 +93,8 @@ p { margin: .4rem 0; }
 
 .check-big { width: 64px; height: 64px; margin: 4px auto 12px; display: grid; place-items: center; border-radius: 50%; background: var(--ok); color: #fff; font-size: 2rem; }
 .scores { display: flex; gap: 10px; justify-content: center; margin-top: 16px; }
-.scores div { flex: 1; background: #eef6e8; border-radius: 12px; padding: 12px 6px; }
-.scores small { display: block; color: var(--muted); } .scores strong { font-size: 1.6rem; }
+.scores div { flex: 1; min-width: 0; background: #eef6e8; border-radius: 12px; padding: 12px 6px; }
+.scores small { display: block; color: var(--muted); } .scores strong { font-size: 1.6rem; overflow-wrap: anywhere; }
 
 @media (orientation: landscape) and (max-height: 500px) {
   .top { padding-bottom: 8px; } .steps, .brand small { display: none; }

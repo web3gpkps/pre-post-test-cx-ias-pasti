@@ -1,6 +1,6 @@
 import { createHmac } from 'node:crypto';
-import type { Identity } from '../src/domain/identity';
-import { GatewayUnavailable, type Gateway, type Progress, type TallyStatus } from './gateway';
+import type { Identity } from '../src/domain/identity.js';
+import { GatewayUnavailable, type Gateway, type Progress, type TallyStatus } from './gateway.js';
 
 /** Klien Apps Script: POST JSON {aksi, payload, ts, sig}; sig = HMAC-SHA256(ts + "." + body). */
 export class AppsScriptGateway implements Gateway {

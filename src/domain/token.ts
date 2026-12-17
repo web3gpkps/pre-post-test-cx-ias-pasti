@@ -1,5 +1,5 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
-import type { Stage } from './stage';
+import type { Stage } from './stage.js';
 
 export interface TokenClaims {
   nip: string;

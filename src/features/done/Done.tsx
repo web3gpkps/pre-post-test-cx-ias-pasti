@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
 import { ApiError, api, type StatusResult } from '../../shared/api';
 
+const fmt = (n: number) => String(Math.round(n * 100) / 100);
+
 export function Done({ token }: { token: string }) {
   const [s, setS] = useState<StatusResult | null>(null);
   const [error, setError] = useState('');
@@ -23,9 +25,9 @@ export function Done({ token }: { token: string }) {
       {error && <p className="banner err" role="alert">{error}</p>}
       {s && (
         <div className="scores" aria-label="Skor">
-          <div><small>Pre test</small><strong>{s.skorPre ?? '–'}</strong></div>
-          <div><small>Post test</small><strong>{s.skorPost ?? '–'}</strong></div>
-          {gain !== null && <div><small>Selisih</small><strong>{gain > 0 ? `+${gain}` : gain}</strong></div>}
+          <div><small>Pre test</small><strong>{s.skorPre != null ? fmt(s.skorPre) : '–'}</strong></div>
+          <div><small>Post test</small><strong>{s.skorPost != null ? fmt(s.skorPost) : '–'}</strong></div>
+          {gain !== null && <div><small>Selisih</small><strong>{gain > 0 ? `+${fmt(gain)}` : fmt(gain)}</strong></div>}
         </div>
       )}
     </section>

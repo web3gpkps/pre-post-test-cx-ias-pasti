@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { STATIONS, STATION_OTHER } from './stations';
+import { STATIONS, STATION_OTHER } from './stations.js';
 
 export const MSG_MISMATCH = 'Data tidak cocok, hubungi admin.';
 

@@ -1,5 +1,5 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import type { ApiRequest, ApiResponse } from './handlers';
+import type { ApiRequest, ApiResponse } from './handlers.js';
 
 export type Handler = (req: ApiRequest) => Promise<ApiResponse>;
 

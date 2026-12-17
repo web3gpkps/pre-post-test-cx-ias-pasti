@@ -1,4 +1,4 @@
-import { getRuntime } from '../server/context';
-import { toNode } from '../server/http';
+import { getRuntime } from '../server/context.js';
+import { toNode } from '../server/http.js';
 
 export default toNode((req) => getRuntime().handlers.status(req));

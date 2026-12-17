@@ -1,7 +1,7 @@
 import { mkdirSync, readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { dirname } from 'node:path';
-import type { Identity } from '../src/domain/identity';
-import { GatewayUnavailable, type Gateway, type Progress, type TallyStatus } from './gateway';
+import type { Identity } from '../src/domain/identity.js';
+import { GatewayUnavailable, type Gateway, type Progress, type TallyStatus } from './gateway.js';
 
 interface TallyRow {
   nip: string;

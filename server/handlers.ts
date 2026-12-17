@@ -5,10 +5,10 @@ import {
   normalizeName,
   sessionInputSchema,
   toFullIdentity,
-} from '../src/domain/identity';
-import { deriveStage, type Stage } from '../src/domain/stage';
-import { issueToken, verifyToken } from '../src/domain/token';
-import { GatewayUnavailable, type Gateway, type Progress, type TallyStatus } from './gateway';
+} from '../src/domain/identity.js';
+import { deriveStage, type Stage } from '../src/domain/stage.js';
+import { issueToken, verifyToken } from '../src/domain/token.js';
+import { GatewayUnavailable, type Gateway, type Progress, type TallyStatus } from './gateway.js';
 
 export interface ApiRequest {
   method: string;

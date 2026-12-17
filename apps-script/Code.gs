@@ -4,8 +4,8 @@
  * Script Properties: APPS_SCRIPT_SECRET (sama dengan env Vercel).
  * BELUM diuji terhadap Sheet nyata: jalankan setup() lalu uji di salinan Sheet + form dulu.
  */
-var TAB_PRE = 'Pre Test';     // nama tab yang ditulis Tally (sesuaikan)
-var TAB_POST = 'Post Test';   // nama tab yang ditulis Tally (sesuaikan)
+var TAB_PRE = 'PRE TEST PASTI - TALLY';   // nama tab yang ditulis Tally
+var TAB_POST = 'POST TEST PASTI - TALLY'; // nama tab yang ditulis Tally
 var TAB_PROGRESS = 'Progress';
 var TAB_VALIDASI = 'Validasi';
 var PROGRESS_COLS = ['nip', 'nama', 'nama_norm', 'unit', 'station', 'kode_cabang', 'hp', 'mulai_at', 'materi_at', 'jti_pre', 'jti_post'];
@@ -16,6 +16,7 @@ function setup() {
   var p = ss.getSheetByName(TAB_PROGRESS) || ss.insertSheet(TAB_PROGRESS);
   if (p.getLastRow() === 0) p.appendRow(PROGRESS_COLS);
   p.getRange(1, 1, p.getMaxRows(), 1).setNumberFormat('@'); // NIP sebagai teks
+  p.getRange(1, 7, p.getMaxRows(), 1).setNumberFormat('@'); // HP sebagai teks (nol di depan tetap)
   if (!ss.getSheetByName(TAB_VALIDASI)) ss.insertSheet(TAB_VALIDASI);
   ScriptApp.getProjectTriggers().forEach(function (t) { ScriptApp.deleteTrigger(t); });
   ScriptApp.newTrigger('rebuildValidasi').timeBased().everyMinutes(5).create();

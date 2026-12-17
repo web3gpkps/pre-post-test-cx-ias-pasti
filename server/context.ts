@@ -1,8 +1,8 @@
 import { resolve } from 'node:path';
-import type { Progress } from './gateway';
-import { AppsScriptGateway } from './appsScriptGateway';
-import { MockGateway } from './mockGateway';
-import { createHandlers } from './handlers';
+import type { Progress } from './gateway.js';
+import { AppsScriptGateway } from './appsScriptGateway.js';
+import { MockGateway } from './mockGateway.js';
+import { createHandlers } from './handlers.js';
 
 const PRE_ID = process.env.TALLY_PRE_ID ?? 'OQPBga';
 const POST_ID = process.env.TALLY_POST_ID ?? 'dbAZYd';

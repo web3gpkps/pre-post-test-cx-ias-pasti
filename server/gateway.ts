@@ -1,4 +1,4 @@
-import type { Identity } from '../src/domain/identity';
+import type { Identity } from '../src/domain/identity.js';
 
 export interface Progress extends Identity {
   namaNorm: string;
