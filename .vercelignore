@@ -1,0 +1,16 @@
+# Deploy lewat CLI membawa public/slides (tidak ada di git), tetapi tidak membawa dokumen internal.
+docs/
+AGENTS.md
+PRD*
+*.pdf
+*.pptx
+*.docx
+PRE & POST TEST - CX IAS PASTI.txt
+.env*
+.claude/
+.data/
+node_modules/
+dist/
+tests/
+public/fake-tally.html
+public/fake-tally.js

@@ -1,0 +1,24 @@
+# --- Konfidensial: tidak pernah di-push (lihat AGENTS.md) ---
+docs/
+AGENTS.md
+PRD*
+*.pdf
+*.pptx
+*.docx
+PRE & POST TEST - CX IAS PASTI.txt
+public/slides/
+.env*
+!.env.example
+*.pem
+*.key
+secrets*
+credentials*
+.claude/
+.data/
+.vercel/
+
+# --- Build dan dependensi ---
+node_modules/
+dist/
+*.tsbuildinfo
+*.log
