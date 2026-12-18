@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ApiError, api, type SessionResult, type Stage } from './shared/api';
 import { Welcome } from './features/start/Welcome';
+import { NipStep } from './features/start/NipStep';
 import { IdentityForm } from './features/form/IdentityForm';
 import { TestFrame } from './features/form/TestFrame';
 import { Reader } from './features/reader/Reader';
@@ -11,12 +12,13 @@ import { clearDraft, clearResume, loadResume } from './shared/storage';
 type View =
   | { name: 'loading' }
   | { name: 'welcome' }
-  | { name: 'identity'; mode: 'new' | 'resume' }
+  | { name: 'nip' }
+  | { name: 'identity'; nip: string }
   | { name: 'test'; stage: 'pre' | 'post' }
   | { name: 'reader' }
   | { name: 'done' };
 
-const STEPS: Record<View['name'], number> = { loading: 0, welcome: 0, identity: 1, test: 2, reader: 3, done: 5 };
+const STEPS: Record<View['name'], number> = { loading: 0, welcome: 0, nip: 1, identity: 1, test: 2, reader: 3, done: 5 };
 
 export function App() {
   // Bila ada sesi tersimpan di perangkat, pulihkan otomatis (seperti membuka lagi Google Form).
@@ -26,6 +28,7 @@ export function App() {
   // Iframe Tally tetap terpasang (disembunyikan) saat peserta berpindah layar, agar isian tidak hilang.
   const [frames, setFrames] = useState<{ pre?: string; post?: string }>({});
   const [notice, setNotice] = useState('');
+  const [nipDraft, setNipDraft] = useState('');
 
   const route = useCallback((r: { stage: Stage; token: string; tallyUrl?: string }) => {
     setToken(r.token);
@@ -42,12 +45,12 @@ export function App() {
     const saved = loadResume();
     if (!saved || view.name !== 'loading') return;
     let off = false;
-    api.session(saved).then(
+    api.resume(saved.nip).then(
       (r) => !off && route(r),
       (e) => {
         if (off) return;
-        if (e instanceof ApiError && (e.status === 409 || e.status === 422)) clearResume();
-        else setNotice('Sesi tersimpan belum bisa dipulihkan. Coba lagi atau lanjutkan dengan No Pegawai.');
+        if (e instanceof ApiError && (e.status === 404 || e.status === 409 || e.status === 422)) clearResume();
+        else setNotice('Sesi tersimpan belum bisa dipulihkan. Masuk lagi dengan No Pegawai.');
         setView({ name: 'welcome' });
       },
     );
@@ -64,14 +67,16 @@ export function App() {
     setToken('');
     setFrames({});
     setNotice('');
+    setNipDraft('');
     setView({ name: 'welcome' });
   };
 
   // Tombol Back browser/HP bergerak seperti tombol "Kembali" di layar, bukan keluar dari portal.
   const back = useCallback(() => {
     setView((v) => {
-      if (v.name === 'test') return v.stage === 'pre' ? { name: 'identity', mode: 'resume' } : { name: 'reader' };
-      if (v.name === 'identity') return { name: 'welcome' };
+      if (v.name === 'test') return v.stage === 'pre' ? { name: 'nip' } : { name: 'reader' };
+      if (v.name === 'identity') return { name: 'nip' };
+      if (v.name === 'nip') return { name: 'welcome' };
       return v;
     });
   }, []);
@@ -114,7 +119,7 @@ export function App() {
   };
 
   return (
-    <Shell step={step} onLogout={loggedIn || view.name === 'identity' ? logout : undefined}>
+    <Shell step={step} onLogout={loggedIn || view.name === 'identity' || view.name === 'nip' ? logout : undefined}>
       {view.name === 'loading' && (
         <section className="card center">
           <div className="spinner" aria-hidden="true" />
@@ -125,12 +130,22 @@ export function App() {
       {view.name === 'welcome' && (
         <Welcome
           notice={notice}
-          onStart={() => setView({ name: 'identity', mode: 'new' })}
-          onResume={() => setView({ name: 'identity', mode: 'resume' })}
+          onStart={() => setView({ name: 'nip' })}
+        />
+      )}
+      {view.name === 'nip' && (
+        <NipStep
+          initial={nipDraft || loadResume()?.nip}
+          onNew={(nip) => {
+            setNipDraft(nip);
+            setView({ name: 'identity', nip });
+          }}
+          onResult={(r: SessionResult) => route(r)}
+          onBack={() => setView({ name: 'welcome' })}
         />
       )}
       {view.name === 'identity' && (
-        <IdentityForm mode={view.mode} onSwitch={(mode) => setView({ name: 'identity', mode })} onBack={() => setView({ name: 'welcome' })} onResult={(r: SessionResult) => route(r)} />
+        <IdentityForm nip={view.nip} onBack={() => setView({ name: 'nip' })} onResult={(r: SessionResult) => route(r)} />
       )}
       {frame('pre')}
       {frame('post')}

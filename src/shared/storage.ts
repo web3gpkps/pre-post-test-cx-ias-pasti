@@ -15,7 +15,7 @@ export interface Draft {
 }
 export interface Resume {
   nip: string;
-  nama: string;
+  nama?: string;
 }
 
 function read<T>(key: string): T | null {

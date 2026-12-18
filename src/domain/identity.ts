@@ -94,6 +94,28 @@ export function neutralizeCell(v: string): string {
   return /^[=+\-@\t\r]/.test(v) ? `'${v}` : v;
 }
 
+/**
+ * Dua No Pegawai dianggap berkerabat bila yang pendek (min. 6 digit) adalah ekor dari yang panjang.
+ * Contoh: "456789" dan "123456789". Tanpa pencocokan nama, hubungan ini TIDAK cukup untuk masuk.
+ */
+export function nipRelated(a: string, b: string): boolean {
+  if (a === b) return false;
+  const [s, l] = a.length <= b.length ? [a, b] : [b, a];
+  return s.length >= 6 && l.length > s.length && l.endsWith(s);
+}
+
+/** Petunjuk nama untuk konfirmasi "Ini Anda?": "Budi Santoso" → "Bu••• Sa•••". */
+export function maskName(nama: string): string {
+  return nama
+    .trim()
+    .split(/\s+/)
+    .map((w) => {
+      const c = Array.from(w);
+      return c.length <= 2 ? `${c[0] ?? ''}•` : `${c.slice(0, 2).join('')}•••`;
+    })
+    .join(' ');
+}
+
 export function maskNip(nip: string): string {
   return nip.length <= 4 ? '****' : `${'*'.repeat(nip.length - 4)}${nip.slice(-4)}`;
 }

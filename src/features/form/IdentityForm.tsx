@@ -9,24 +9,24 @@ const HP = /^\+?\d{9,15}$/;
 const REQUIRED = 'Harap masukkan nilai'; // teks galat yang sama dengan Tally
 
 interface Props {
-  mode: 'new' | 'resume';
-  onSwitch: (m: 'new' | 'resume') => void;
+  nip: string;
   onBack: () => void;
   onResult: (r: SessionResult) => void;
 }
 
 type Values = { nip: string; nama: string; unit: string; station: string; kodeCabang: string; hp: string };
 
-export function IdentityForm({ mode, onSwitch, onBack, onResult }: Props) {
-  const [v, setV] = useState<Values>(
-    () => loadDraft() ?? { nip: '', nama: '', unit: '', station: '', kodeCabang: '', hp: '' },
-  );
+export function IdentityForm({ nip, onBack, onResult }: Props) {
+  const [v, setV] = useState<Values>(() => ({
+    ...(loadDraft() ?? { nama: '', unit: '', station: '', kodeCabang: '', hp: '' }),
+    nip,
+  }));
   // Simpan setiap perubahan, supaya isian tetap ada bila tab tertutup atau halaman dibuka ulang.
   useEffect(() => saveDraft(v), [v]);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [formError, setFormError] = useState('');
   const [busy, setBusy] = useState(false);
-  const full = mode === 'new';
+  const full = true;
   const isOther = v.station === STATION_OTHER;
   const set = (k: keyof Values) => (e: { target: { value: string } }) => setV({ ...v, [k]: e.target.value });
 
@@ -71,7 +71,7 @@ export function IdentityForm({ mode, onSwitch, onBack, onResult }: Props) {
     } catch (err) {
       if (err instanceof ApiError) {
         if (err.errors) setErrors(err.errors);
-        setFormError(err.needFull ? 'Data tidak cocok. Kalau ini pertama kali, pilih "Isi identitas baru".' : err.message);
+        setFormError(err.message);
       } else setFormError('Terjadi kesalahan. Coba lagi.');
     } finally {
       setBusy(false);
@@ -96,10 +96,8 @@ export function IdentityForm({ mode, onSwitch, onBack, onResult }: Props) {
 
   return (
     <section className="card tally">
-      <h1>{full ? 'Data Peserta' : 'Lanjutkan sesi'}</h1>
-      <p className="sub">
-        {full ? 'Isi identitas Anda sebelum mulai mengerjakan.' : 'Masukkan nama dan No Pegawai yang sama seperti saat pertama kali.'}
-      </p>
+      <h1>Data Peserta</h1>
+      <p className="sub">No Pegawai ini belum terdaftar. Isi identitas Anda sekali saja sebelum mulai mengerjakan.</p>
       <form onSubmit={submit} noValidate>
         <div className="field">
           {label('nama', 'Nama')}
@@ -148,12 +146,9 @@ export function IdentityForm({ mode, onSwitch, onBack, onResult }: Props) {
         )}
         {formError && <p className="banner err" role="alert">{formError}</p>}
         <button className="btn primary" type="submit" disabled={busy}>
-          {busy ? 'Memproses…' : full ? 'Lanjut ke pre test' : 'Lanjutkan'}
+          {busy ? 'Memproses…' : 'Lanjut ke pre test'}
         </button>
       </form>
-      <button className="btn link" onClick={() => onSwitch(full ? 'resume' : 'new')}>
-        {full ? 'Sudah pernah mulai? Lanjutkan' : 'Isi identitas baru'}
-      </button>
       <button className="btn link" onClick={onBack}>Kembali</button>
     </section>
   );

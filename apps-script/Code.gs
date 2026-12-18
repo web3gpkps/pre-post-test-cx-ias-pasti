@@ -9,7 +9,7 @@ var TAB_POST = 'POST TEST PASTI - TALLY'; // nama tab yang ditulis Tally
 var TAB_PROGRESS = 'Progress';
 var TAB_VALIDASI = 'Validasi';
 var PROGRESS_COLS = ['nip', 'nama', 'nama_norm', 'unit', 'station', 'kode_cabang', 'hp', 'mulai_at', 'materi_at', 'jti_pre', 'jti_post'];
-var ACTIONS = ['get', 'create', 'materi', 'tally'];
+var ACTIONS = ['get', 'create', 'materi', 'tally', 'cari'];
 
 function setup() {
   var ss = SpreadsheetApp.getActive();
@@ -29,6 +29,7 @@ function doPost(e) {
     if (!secret || !verify_(req, secret)) return out_({ ok: false });
     if (ACTIONS.indexOf(req.aksi) < 0) return out_({ ok: false });
     var lock = LockService.getScriptLock();
+    if (req.aksi === 'cari') return out_({ ok: true, data: related_(req.payload.nip) });
     if (req.aksi === 'tally' || req.aksi === 'get') {
       return out_({ ok: true, data: req.aksi === 'get' ? getProgress_(req.payload.nip) : tally_(req.payload.nip) });
     }
@@ -70,6 +71,20 @@ function findRow_(nip) {
 function getProgress_(nip) {
   var row = findRow_(nip);
   return row ? rowToObj_(progressSheet_().getRange(row, 1, 1, PROGRESS_COLS.length).getValues()[0]) : null;
+}
+
+// No Pegawai berkerabat: yang pendek (min. 6 digit) adalah ekor dari yang panjang.
+function related_(nip) {
+  var s = progressSheet_(), n = s.getLastRow(), x = String(nip), out = [];
+  if (n < 2) return out;
+  var vals = s.getRange(2, 1, n - 1, PROGRESS_COLS.length).getValues();
+  vals.forEach(function (r) {
+    var y = String(r[0]);
+    if (y === x) return;
+    var sh = y.length <= x.length ? y : x, lo = y.length <= x.length ? x : y;
+    if (sh.length >= 6 && lo.length > sh.length && lo.slice(-sh.length) === sh) out.push(rowToObj_(r));
+  });
+  return out;
 }
 
 function create_(p) {

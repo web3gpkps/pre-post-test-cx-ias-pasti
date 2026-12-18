@@ -97,6 +97,41 @@ describe('J2 masuk lagi', () => {
   });
 });
 
+describe('masuk dengan No Pegawai saja', () => {
+  it('lookup: terdaftar → hint nama tersamar tanpa membocorkan data lain', async () => {
+    await startAndPre();
+    const r = await h.lookup(post({ nip: '123456' }));
+    expect(r.status).toBe(200);
+    expect(r.body).toEqual({ found: true, hint: 'Bu••• Sa•••' });
+    expect(JSON.stringify(r.body)).not.toContain('081234567890');
+  });
+  it('lookup: tidak terdaftar → found false; NIP tak valid → 422', async () => {
+    expect((await h.lookup(post({ nip: '999999' }))).body).toEqual({ found: false });
+    expect((await h.lookup(post({ nip: 'abc' }))).status).toBe(422);
+  });
+  it('resume: NIP terdaftar langsung ke tahap terakhir, 404 bila tidak ada', async () => {
+    const s = await startAndPre();
+    gw.recordTally('pre', '123456', s.jti);
+    const r = await h.resume(post({ nip: '123456' }));
+    expect(r.status).toBe(200);
+    expect((r.body as { stage: string }).stage).toBe('materi');
+    expect((await h.resume(post({ nip: '555555' }))).status).toBe(404);
+  });
+  it('NIP 6 digit vs lengkap + nama sama → orang yang sama (tidak membuat baris baru)', async () => {
+    const s = await startAndPre(); // terdaftar "123456"
+    gw.recordTally('pre', '123456', s.jti);
+    const r = await h.session(post({ ...full, nip: '0123456' }));
+    expect((r.body as { stage: string }).stage).toBe('materi');
+    expect(await gw.getProgress('0123456')).toBeNull();
+  });
+  it('NIP berkerabat tetapi nama beda → orang lain, daftar baru', async () => {
+    await startAndPre();
+    const r = await h.session(post({ ...full, nip: '0123456', nama: 'Siti Aminah' }));
+    expect((r.body as { stage: string }).stage).toBe('pre');
+    expect((await gw.getProgress('0123456'))?.nama).toBe('Siti Aminah');
+  });
+});
+
 describe('keamanan', () => {
   it('menolak tanpa token dan token palsu', async () => {
     expect((await h.status(get())).status).toBe(401);
@@ -115,6 +150,7 @@ describe('degradasi', () => {
       createProgress: async () => { throw new GatewayUnavailable(); },
       markMateri: async () => { throw new GatewayUnavailable(); },
       getTally: async () => { throw new GatewayUnavailable(); },
+      findRelated: async () => { throw new GatewayUnavailable(); },
     };
     const hd = createHandlers({ gateway: down, tokenSecret: 's', tallyUrl: () => '' });
     expect((await hd.session(post(full))).status).toBe(503);
@@ -127,6 +163,7 @@ describe('degradasi', () => {
       createProgress: (a, b, c) => base.createProgress(a, b, c),
       markMateri: (a, b) => base.markMateri(a, b),
       getTally: (n) => { calls++; return base.getTally(n); },
+      findRelated: (n) => base.findRelated(n),
     };
     let t = 1000;
     const hc = createHandlers({ gateway: counting, tokenSecret: 's', tallyUrl: () => '', now: () => t, statusCacheMs: 5000 });

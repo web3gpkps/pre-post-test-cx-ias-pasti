@@ -74,7 +74,16 @@ async function withRetry<T>(fn: () => Promise<T>, tries = 4): Promise<T> {
   }
 }
 
+export interface LookupResult {
+  found: boolean;
+  hint?: string;
+}
+
 export const api = {
+  lookup: (nip: string) =>
+    withRetry(() => request<LookupResult>('/api/lookup', { method: 'POST', body: JSON.stringify({ nip }) })),
+  resume: (nip: string) =>
+    withRetry(() => request<SessionResult>('/api/resume', { method: 'POST', body: JSON.stringify({ nip }) })),
   session: (body: SessionBody) =>
     withRetry(() => request<SessionResult>('/api/session', { method: 'POST', body: JSON.stringify(body) })),
   status: (token: string) => request<StatusResult>('/api/status', { token }),

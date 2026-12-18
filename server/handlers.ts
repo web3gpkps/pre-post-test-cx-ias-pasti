@@ -1,7 +1,10 @@
 import { randomUUID } from 'node:crypto';
+import { z } from 'zod';
 import {
   MSG_MISMATCH,
+  maskName,
   maskNip,
+  nipSchema,
   normalizeName,
   sessionInputSchema,
   toFullIdentity,
@@ -83,6 +86,11 @@ export function createHandlers(deps: Deps) {
     const norm = normalizeName(input.nama);
     try {
       let p = await deps.gateway.getProgress(input.nip);
+      if (!p) {
+        // 6 digit terakhir vs nomor lengkap: orang yang sama bila namanya juga sama.
+        const related = await deps.gateway.findRelated(input.nip);
+        p = related.find((r) => r.namaNorm === norm) ?? null;
+      }
       if (p) {
         // Pesan sama untuk NIP tak dikenal dan nama salah (tidak membuka enumerasi).
         if (p.namaNorm !== norm) return problem(409, MSG_MISMATCH);
@@ -97,6 +105,42 @@ export function createHandlers(deps: Deps) {
       }
       const t = await tally(p.nip);
       console.log(`[session] nip=${maskNip(p.nip)} stage=${stageOf(p, t)}`);
+      return stageResponse(p, stageOf(p, t));
+    } catch (e) {
+      if (e instanceof GatewayUnavailable) return unavailable();
+      throw e;
+    }
+  }
+
+  const nipOnly = (req: ApiRequest) => {
+    const parsed = z.object({ nip: nipSchema }).safeParse(req.body);
+    return parsed.success ? parsed.data.nip : null;
+  };
+
+  /** Cek No Pegawai: ada atau tidak. Bila ada, kembalikan petunjuk nama tersamar untuk konfirmasi. */
+  async function lookup(req: ApiRequest): Promise<ApiResponse> {
+    if (req.method !== 'POST') return problem(405, 'Method tidak diizinkan');
+    const nip = nipOnly(req);
+    if (!nip) return problem(422, 'Isian belum valid', { errors: { nip: 'No Pegawai: 6 digit terakhir atau tulis lengkap (6–10 angka)' } });
+    try {
+      const p = await deps.gateway.getProgress(nip);
+      return { status: 200, body: p ? { found: true, hint: maskName(p.nama) } : { found: false } };
+    } catch (e) {
+      if (e instanceof GatewayUnavailable) return unavailable();
+      throw e;
+    }
+  }
+
+  /** Masuk lagi hanya dengan No Pegawai yang sudah terdaftar (setelah peserta mengonfirmasi petunjuk nama). */
+  async function resume(req: ApiRequest): Promise<ApiResponse> {
+    if (req.method !== 'POST') return problem(405, 'Method tidak diizinkan');
+    const nip = nipOnly(req);
+    if (!nip) return problem(422, 'Isian belum valid');
+    try {
+      const p = await deps.gateway.getProgress(nip);
+      if (!p) return problem(404, 'No Pegawai belum terdaftar.');
+      const t = await tally(p.nip);
+      console.log(`[resume] nip=${maskNip(p.nip)} stage=${stageOf(p, t)}`);
       return stageResponse(p, stageOf(p, t));
     } catch (e) {
       if (e instanceof GatewayUnavailable) return unavailable();
@@ -152,5 +196,5 @@ export function createHandlers(deps: Deps) {
     }
   }
 
-  return { session, status, materiDone };
+  return { session, lookup, resume, status, materiDone };
 }

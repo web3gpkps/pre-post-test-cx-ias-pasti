@@ -41,6 +41,9 @@ export class AppsScriptGateway implements Gateway {
   markMateri(nip: string, jtiPost: string) {
     return this.call<Progress>('materi', { nip, jtiPost });
   }
+  findRelated(nip: string) {
+    return this.call<Progress[]>('cari', { nip });
+  }
   getTally(nip: string) {
     return this.call<TallyStatus>('tally', { nip });
   }

@@ -1,6 +1,6 @@
 import { mkdirSync, readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { dirname } from 'node:path';
-import type { Identity } from '../src/domain/identity.js';
+import { nipRelated, type Identity } from '../src/domain/identity.js';
 import { GatewayUnavailable, type Gateway, type Progress, type TallyStatus } from './gateway.js';
 
 interface TallyRow {
@@ -44,6 +44,10 @@ export class MockGateway implements Gateway {
     db.progress[identity.nip] = p;
     this.save(db);
     return p;
+  }
+
+  async findRelated(nip: string) {
+    return Object.values(this.load().progress).filter((p) => nipRelated(p.nip, nip));
   }
 
   async markMateri(nip: string, jtiPost: string) {

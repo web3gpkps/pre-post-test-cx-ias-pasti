@@ -14,6 +14,11 @@ export function Reader({ token, onNext }: { token: string; onNext: (r: MateriRes
   const portraitPhone = '(orientation: portrait) and (max-width: 700px)';
   // HP tegak: slide diputar otomatis agar memenuhi layar; bisa dimatikan dengan tombol putar.
   const [rot, setRot] = useState(() => typeof matchMedia === 'function' && matchMedia(portraitPhone).matches);
+  const [zoom, setZoom] = useState(1);
+  const [pan, setPan] = useState({ x: 0, y: 0 });
+  const zoomRef = useRef(1);
+  const stageRef = useRef<HTMLDivElement>(null);
+  const drag = useRef<{ x: number; y: number; px: number; py: number } | null>(null);
   const touch = useRef<{ x: number; y: number } | null>(null);
   const sent = useRef(false);
   const tokenRef = useRef(token);
@@ -28,6 +33,34 @@ export function Reader({ token, onNext }: { token: string; onNext: (r: MateriRes
   useEffect(() => {
     if (i < TOTAL_SLIDES) new Image().src = src(i + 1);
   }, [i]);
+
+  const clampPan = useCallback((p: { x: number; y: number }, z: number) => {
+    const r = stageRef.current?.getBoundingClientRect();
+    const mx = r ? (r.width * (z - 1)) / 2 : 0;
+    const my = r ? (r.height * (z - 1)) / 2 : 0;
+    return { x: Math.max(-mx, Math.min(mx, p.x)), y: Math.max(-my, Math.min(my, p.y)) };
+  }, []);
+  const applyZoom = useCallback((n: number) => {
+    const z = Math.min(4, Math.max(1, Math.round(n * 100) / 100));
+    zoomRef.current = z;
+    setZoom(z);
+    setPan((p) => (z === 1 ? { x: 0, y: 0 } : clampPan(p, z)));
+  }, [clampPan]);
+
+  // Slide baru: tampilan kembali pas layar.
+  useEffect(() => { applyZoom(1); }, [i, applyZoom]);
+
+  // Roda mouse memperbesar/memperkecil (ctrl+roda juga, tanpa memperbesar seluruh halaman).
+  useEffect(() => {
+    const el = stageRef.current;
+    if (!full || !el) return;
+    const on = (e: WheelEvent) => {
+      e.preventDefault();
+      applyZoom(zoomRef.current + (e.deltaY < 0 ? 0.25 : -0.25));
+    };
+    el.addEventListener('wheel', on, { passive: false });
+    return () => el.removeEventListener('wheel', on);
+  }, [full, applyZoom]);
 
   const closeFull = useCallback(() => {
     setFull(false);
@@ -65,10 +98,13 @@ export function Reader({ token, onNext }: { token: string; onNext: (r: MateriRes
       if (e.key === 'ArrowRight') go(i + 1);
       if (e.key === 'ArrowLeft') go(i - 1);
       if (e.key === 'Escape' && full) closeFull();
+      if (full && (e.key === '+' || e.key === '=')) applyZoom(zoomRef.current + 0.25);
+      if (full && (e.key === '-' || e.key === '_')) applyZoom(zoomRef.current - 0.25);
+      if (full && e.key === '0') applyZoom(1);
     };
     window.addEventListener('keydown', k);
     return () => window.removeEventListener('keydown', k);
-  }, [i, go, full, closeFull]);
+  }, [i, go, full, closeFull, applyZoom]);
 
   const finish = useCallback(async () => {
     setBusy(true);
@@ -139,14 +175,36 @@ export function Reader({ token, onNext }: { token: string; onNext: (r: MateriRes
           <div className="fs-top">
             <span aria-live="polite">Slide {i} dari {TOTAL_SLIDES}</span>
             <div className="fs-actions">
+              <button type="button" className="fs-btn fs-z" onClick={() => applyZoom(zoom - 0.25)} disabled={zoom <= 1} aria-label="Perkecil">−</button>
+              <button type="button" className="fs-btn fs-pct" onClick={() => applyZoom(1)} aria-label="Atur ulang zoom ke 100 persen">{Math.round(zoom * 100)}%</button>
+              <button type="button" className="fs-btn fs-z" onClick={() => applyZoom(zoom + 0.25)} disabled={zoom >= 4} aria-label="Perbesar">+</button>
               <button type="button" className="fs-btn" onClick={() => setRot((r) => !r)} aria-label="Putar tampilan slide" aria-pressed={rot}>⟳</button>
               <button type="button" className="fs-btn" onClick={() => void deviceFullscreen()} aria-label="Layar penuh perangkat">⛶</button>
               <button type="button" className="fs-btn fs-close" onClick={closeFull} aria-label="Tutup layar penuh" autoFocus>✕</button>
             </div>
           </div>
           <div className="fs-bar" aria-hidden="true"><div className="bar-fill" style={{ width: `${pct}%` }} /></div>
-          <div className="fs-stage" {...swipe}>
-            <img className={rot ? 'rot' : ''} key={i} src={src(i)} alt={`Slide ${i} dari ${TOTAL_SLIDES}`} decoding="async" draggable={false} />
+          <div
+            ref={stageRef}
+            className={`fs-stage${zoom > 1 ? ' zoomed' : ''}`}
+            {...(zoom > 1 ? {} : swipe)}
+            onDoubleClick={() => applyZoom(zoom > 1 ? 1 : 2)}
+            onPointerDown={(e) => {
+              if (zoom <= 1) return;
+              e.currentTarget.setPointerCapture(e.pointerId);
+              drag.current = { x: e.clientX, y: e.clientY, px: pan.x, py: pan.y };
+            }}
+            onPointerMove={(e) => {
+              const d = drag.current;
+              if (!d) return;
+              setPan(clampPan({ x: d.px + e.clientX - d.x, y: d.py + e.clientY - d.y }, zoom));
+            }}
+            onPointerUp={() => { drag.current = null; }}
+            onPointerCancel={() => { drag.current = null; }}
+          >
+            <div className="fs-zoom" style={{ transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom})` }}>
+              <img className={rot ? 'rot' : ''} key={i} src={src(i)} alt={`Slide ${i} dari ${TOTAL_SLIDES}`} decoding="async" draggable={false} />
+            </div>
           </div>
           <p className="fs-hint">Slide diputar agar lebih besar. Ketuk ⟳ untuk mengembalikan, atau putar HP ke mendatar. Geser untuk pindah slide.</p>
           <div className="fs-nav">

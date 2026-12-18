@@ -1,13 +1,13 @@
 import { useState } from 'react';
 
-export function Welcome({ onStart, onResume, notice }: { onStart: () => void; onResume: () => void; notice?: string }) {
+export function Welcome({ onStart, notice }: { onStart: () => void; notice?: string }) {
   const [agree, setAgree] = useState(false);
   return (
     <section className="card">
       {notice && <p className="banner err" role="alert">{notice}</p>}
       <h1>Pre test, materi, lalu post test</h1>
       <p className="lead">
-        Satu alur berurutan. Identitas cukup diisi sekali dan otomatis terbawa ke kedua test.
+        Satu alur berurutan. Masuk dengan No Pegawai. Kalau terjeda, masuk lagi dengan No Pegawai yang sama dan portal melanjutkan dari tahap terakhir, dari HP atau perangkat apa pun.
       </p>
       <ol className="flow">
         <li><b>Pre test</b> mengukur pemahaman awal.</li>
@@ -27,11 +27,9 @@ export function Welcome({ onStart, onResume, notice }: { onStart: () => void; on
         <span>Saya sudah membaca dan menyetujui pemberitahuan di atas.</span>
       </label>
       <button className="btn primary" disabled={!agree} onClick={onStart}>
-        Mulai
-      </button>
-      <button className="btn link" onClick={onResume}>
-        Sudah pernah mulai? Lanjutkan dengan No Pegawai
+        Lanjut
       </button>
     </section>
   );
 }
+

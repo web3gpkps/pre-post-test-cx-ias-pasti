@@ -17,6 +17,8 @@ function localApi(): Plugin {
         const h = rt.handlers;
         const routes: Record<string, (r: never) => Promise<unknown>> = {
           '/api/session': h.session,
+          '/api/lookup': h.lookup,
+          '/api/resume': h.resume,
           '/api/status': h.status,
           '/api/materi-done': h.materiDone,
           // Hanya mode lokal: pengganti tulisan Tally ke Sheet untuk form tiruan.

@@ -128,3 +128,13 @@ p { margin: .4rem 0; }
 .fs-go.next { background: var(--mint); border-color: var(--mint); color: #06210f; }
 .fs-go:disabled { opacity: .4; cursor: default; }
 @media (orientation: landscape) and (max-height: 500px) { .fs-hint { display: none; } .fs-nav { padding: 4px 10px 6px; } .fs-go { min-height: 40px; } }
+
+/* Zoom materi layar penuh */
+.fs-zoom { position: absolute; inset: 0; display: grid; place-items: center; transform-origin: center; will-change: transform; }
+.fs-stage.zoomed { cursor: grab; touch-action: none; } .fs-stage.zoomed:active { cursor: grabbing; }
+.fs-btn:disabled { opacity: .35; cursor: default; }
+.fs-pct { width: auto; min-width: 58px; padding: 0 10px; border-radius: 22px; font-size: .85rem; font-weight: 600; }
+.fs-z { font-size: 1.5rem; line-height: 1; }
+@media (max-width: 420px) { .fs-actions { gap: 5px; } .fs-btn { width: 40px; height: 40px; } .fs-pct { min-width: 50px; } }
+
+.who{font-size:22px;font-weight:700;letter-spacing:.5px;margin:4px 0 18px;color:#138a2e}

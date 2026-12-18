@@ -22,6 +22,8 @@ export interface Gateway {
   createProgress(identity: Identity, namaNorm: string, jtiPre: string): Promise<Progress>;
   markMateri(nip: string, jtiPost: string): Promise<Progress>;
   getTally(nip: string): Promise<TallyStatus>;
+  /** Peserta lain yang No Pegawai-nya berkerabat (6 digit terakhir vs lengkap). */
+  findRelated(nip: string): Promise<Progress[]>;
 }
 
 export class GatewayUnavailable extends Error {
