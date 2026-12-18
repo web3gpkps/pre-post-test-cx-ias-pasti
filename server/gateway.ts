@@ -4,30 +4,47 @@ export interface Progress extends Identity {
   namaNorm: string;
   mulaiAt: string;
   materiAt?: string;
-  jtiPre: string;
-  jtiPost?: string;
 }
 
-export interface TallyStatus {
+export interface Scores {
   pre: boolean;
   post: boolean;
   skorPre?: number;
   skorPost?: number;
 }
 
-/** Gerbang ke Sheet. Implementasi: Apps Script (produksi) atau berkas JSON (lokal). */
+/** Soal beserta kunci. Kunci (`correct`) hanya hidup di server. */
+export interface QuizItem {
+  no: number;
+  q: string;
+  options: string[];
+  correct: number;
+}
+
+export interface Attempt {
+  benar: number;
+  total: number;
+  skor: number;
+}
+
+/** Gerbang ke database. Implementasi: Supabase (produksi) atau berkas JSON (lokal). */
 export interface Gateway {
   getProgress(nip: string): Promise<Progress | null>;
   /** Upsert: pertama menang, tidak menimpa identitas yang sudah ada. */
-  createProgress(identity: Identity, namaNorm: string, jtiPre: string): Promise<Progress>;
-  markMateri(nip: string, jtiPost: string): Promise<Progress>;
-  getTally(nip: string): Promise<TallyStatus>;
+  createProgress(identity: Identity, namaNorm: string): Promise<Progress>;
+  markMateri(nip: string): Promise<Progress>;
+  getScores(nip: string): Promise<Scores>;
+  /** Progress + skor dalam SATU panggilan (null bila belum terdaftar). */
+  getState(nip: string): Promise<{ progress: Progress; scores: Scores } | null>;
+  getQuiz(): Promise<QuizItem[]>;
+  /** Simpan hasil satu tahap. Pertama menang: kirim ulang mengembalikan hasil yang sudah tersimpan. */
+  saveAttempt(nip: string, stage: 'pre' | 'post', answers: number[], result: Attempt): Promise<Attempt>;
   /** Peserta lain yang No Pegawai-nya berkerabat (6 digit terakhir vs lengkap). */
   findRelated(nip: string): Promise<Progress[]>;
 }
 
 export class GatewayUnavailable extends Error {
-  constructor(message = 'Gerbang Sheet tidak tersedia') {
+  constructor(message = 'Database tidak tersedia') {
     super(message);
   }
 }

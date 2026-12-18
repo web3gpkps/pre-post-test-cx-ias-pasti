@@ -47,3 +47,21 @@ export const clearDraft = () => remove(DRAFT);
 export const loadResume = () => read<Resume>(RESUME);
 export const saveResume = (r: Resume) => write(RESUME, r);
 export const clearResume = () => remove(RESUME);
+
+/** Jawaban tes yang sedang diisi, disimpan per No Pegawai dan tahap agar tidak hilang saat tab tertutup. */
+export interface QuizDraft {
+  answers: (number | null)[];
+  i: number;
+}
+const quizKey = (nip: string, stage: string) => `pt.quiz.${stage}.${nip}.v1`;
+export const loadQuizDraft = (nip: string, stage: string) => read<QuizDraft>(quizKey(nip, stage));
+export const saveQuizDraft = (nip: string, stage: string, d: QuizDraft) => write(quizKey(nip, stage), d);
+export const clearQuizDraft = (nip: string, stage: string) => remove(quizKey(nip, stage));
+/** Hapus semua draf tes di perangkat ini (saat Keluar). */
+export function clearAllQuizDrafts() {
+  try {
+    for (const k of Object.keys(localStorage)) if (k.startsWith('pt.quiz.')) localStorage.removeItem(k);
+  } catch {
+    /* abaikan */
+  }
+}

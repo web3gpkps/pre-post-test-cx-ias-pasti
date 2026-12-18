@@ -15,15 +15,15 @@ npm test           # 21 tes domain dan handler
 npm run build
 ```
 
-Tanpa env, portal memakai **mode lokal**: data di `.data/mock-db.json` (diabaikan git) dan **iframe Tally asli**. Karena Tally tidak menulis ke penyimpanan lokal, dev server mencatat event `Tally.FormSubmitted` ke gerbang lokal. Setel `TALLY_MODE=fake` untuk memakai form tiruan `public/fake-tally.html`. Hapus `.data/` untuk mengulang dari awal.
+Tanpa env, portal memakai **mode lokal**: data di `.data/mock-db.json` dan soal dari `.data/soal.json` (keduanya diabaikan git). Soal dan kunci jawaban tidak ada di repo; buat `.data/soal.json` dengan `python -I scripts/extract-key.py <html-tally> .data/soal.json`. Hapus `.data/mock-db.json` untuk mengulang dari awal.
 
 Di Windows dengan `&` pada path folder, `npx` gagal; pakai `node node_modules/vite/bin/vite.js`.
 
-## Mode terhubung (Apps Script + Tally asli)
+## Mode terhubung (Supabase)
 
-Isi env (lihat `.env.example`): `APPS_SCRIPT_URL`, `APPS_SCRIPT_SECRET`, `TOKEN_SECRET`. Script Properties Apps Script: `APPS_SCRIPT_SECRET`. Tab Tally harus punya kolom `No Pegawai`, `token`, `Skor`. `apps-script/Code.gs` belum diuji terhadap Sheet nyata.
+Jalankan `supabase/migrations/001_portal.sql` di SQL Editor, lalu isi tabel `soal` (berkas seed lokal berisi kunci jawaban, tidak di repo). Isi env (lihat `.env.example`): `SUPABASE_URL`, `SUPABASE_SECRET_KEY`, `TOKEN_SECRET`. Pre dan post test dikerjakan di portal; server menilai (`skor = benar × 100 / jumlah soal`) dan menyimpan satu hasil per No Pegawai per tahap di tabel `hasil`. Laporan siap pakai: view `laporan`.
 
 ## Catatan rancangan
 
-- Hidden field `token` berisi `jti` acak yang dicatat di tab Progress (Apps Script tidak memegang `TOKEN_SECRET`). Token sesi web tetap HMAC 12 jam.
+- Token sesi web: HMAC 12 jam. Kunci jawaban hanya ada di server dan database, tidak pernah dikirim ke peserta.
 - Rate limit per IP/per NIP belum ada di kode: pasang Vercel Firewall saat deploy.

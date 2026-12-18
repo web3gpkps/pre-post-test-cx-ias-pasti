@@ -11,7 +11,6 @@ export interface SessionBody {
 export interface SessionResult {
   stage: Stage;
   token: string;
-  tallyUrl?: string;
 }
 export interface StatusResult {
   stage: Stage;
@@ -23,6 +22,19 @@ export interface StatusResult {
   token: string;
 }
 export interface MateriResult extends SessionResult {
+  ok: boolean;
+}
+
+export interface QuizQuestion {
+  no: number;
+  q: string;
+  options: string[];
+}
+export interface QuizResult {
+  stage: 'pre' | 'post';
+  questions: QuizQuestion[];
+}
+export interface SubmitResult extends SessionResult {
   ok: boolean;
 }
 
@@ -62,7 +74,7 @@ async function request<T>(path: string, init: RequestInit & { token?: string } =
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-/** Ulangi 503 dengan backoff (tulis: session, materi-done). */
+/** Ulangi 503 dengan backoff (tulis: session, submit, materi-done). */
 async function withRetry<T>(fn: () => Promise<T>, tries = 4): Promise<T> {
   for (let i = 0; ; i++) {
     try {
@@ -77,6 +89,7 @@ async function withRetry<T>(fn: () => Promise<T>, tries = 4): Promise<T> {
 export interface LookupResult {
   found: boolean;
   hint?: string;
+  session?: SessionResult;
 }
 
 export const api = {
@@ -87,6 +100,9 @@ export const api = {
   session: (body: SessionBody) =>
     withRetry(() => request<SessionResult>('/api/session', { method: 'POST', body: JSON.stringify(body) })),
   status: (token: string) => request<StatusResult>('/api/status', { token }),
+  quiz: (token: string) => request<QuizResult>('/api/quiz', { token }),
+  submit: (token: string, stage: 'pre' | 'post', answers: number[]) =>
+    withRetry(() => request<SubmitResult>('/api/submit', { method: 'POST', body: JSON.stringify({ stage, answers }), token })),
   materiDone: (token: string) =>
     withRetry(() => request<MateriResult>('/api/materi-done', { method: 'POST', body: '{}', token })),
 };

@@ -13,21 +13,15 @@ function localApi(): Plugin {
         if (!path?.startsWith('/api/')) return next();
         const { getRuntime } = await server.ssrLoadModule('/server/context.ts');
         const { toNode } = await server.ssrLoadModule('/server/http.ts');
-        const rt = getRuntime();
-        const h = rt.handlers;
+        const h = getRuntime().handlers;
         const routes: Record<string, (r: never) => Promise<unknown>> = {
           '/api/session': h.session,
           '/api/lookup': h.lookup,
           '/api/resume': h.resume,
           '/api/status': h.status,
           '/api/materi-done': h.materiDone,
-          // Hanya mode lokal: pengganti tulisan Tally ke Sheet untuk form tiruan.
-          '/api/dev/tally-submit': async (r: { body: { stage: 'pre' | 'post'; nip: string; token: string; skor?: number } }) => {
-            if (!rt.mock) return { status: 404, body: { title: 'Tidak ada' } };
-            const skor = Number.isFinite(Number(r.body.skor)) && r.body.skor !== null ? Number(r.body.skor) : undefined;
-            rt.mock.recordTally(r.body.stage, String(r.body.nip), String(r.body.token), skor);
-            return { status: 200, body: { ok: true } };
-          },
+          '/api/quiz': h.quiz,
+          '/api/submit': h.submit,
         };
         const route = routes[path];
         if (!route) return next();

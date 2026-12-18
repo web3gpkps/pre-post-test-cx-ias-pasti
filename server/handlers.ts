@@ -1,4 +1,3 @@
-import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import {
   MSG_MISMATCH,
@@ -11,7 +10,7 @@ import {
 } from '../src/domain/identity.js';
 import { deriveStage, type Stage } from '../src/domain/stage.js';
 import { issueToken, verifyToken } from '../src/domain/token.js';
-import { GatewayUnavailable, type Gateway, type Progress, type TallyStatus } from './gateway.js';
+import { GatewayUnavailable, type Gateway, type Progress, type QuizItem, type Scores } from './gateway.js';
 
 export interface ApiRequest {
   method: string;
@@ -27,7 +26,6 @@ export interface ApiResponse {
 export interface Deps {
   gateway: Gateway;
   tokenSecret: string;
-  tallyUrl: (stage: 'pre' | 'post', p: Progress, jti: string) => string;
   now?: () => number;
   statusCacheMs?: number;
 }
@@ -40,23 +38,40 @@ const problem = (status: number, title: string, extra: Record<string, unknown> =
 const unavailable = () =>
   problem(503, 'Layanan sedang sibuk. Coba lagi sebentar.', { retryAfter: 5 });
 
+const QUIZ_TTL_MS = 10 * 60_000;
+
 export function createHandlers(deps: Deps) {
   const now = deps.now ?? Date.now;
   const cacheMs = deps.statusCacheMs ?? 5000;
-  const tallyCache = new Map<string, { at: number; value: Promise<TallyStatus> }>();
+  type State = { progress: Progress; scores: Scores } | null;
+  const stateCache = new Map<string, { at: number; value: Promise<State> }>();
 
-  /** Cache 5 detik per NIP + penggabungan request yang sedang berjalan. */
-  function tally(nip: string): Promise<TallyStatus> {
-    const hit = tallyCache.get(nip);
+  /** Progress + skor dalam satu panggilan, cache 5 detik dan digabung bila bersamaan. */
+  function state(nip: string): Promise<State> {
+    const hit = stateCache.get(nip);
     if (hit && now() - hit.at < cacheMs) return hit.value;
-    const value = deps.gateway.getTally(nip);
-    tallyCache.set(nip, { at: now(), value });
-    value.catch(() => tallyCache.delete(nip));
+    const value = deps.gateway.getState(nip);
+    stateCache.set(nip, { at: now(), value });
+    value.catch(() => stateCache.delete(nip));
     return value;
   }
-  const invalidate = (nip: string) => tallyCache.delete(nip);
+  const invalidate = (nip: string) => {
+    stateCache.delete(nip);
+  };
 
-  const stageOf = (p: Progress, t: TallyStatus): Stage =>
+  /** Soal + kunci di memori server, disegarkan tiap 10 menit. */
+  let quizCache: { at: number; value: Promise<QuizItem[]> } | undefined;
+  function quiz(): Promise<QuizItem[]> {
+    if (quizCache && now() - quizCache.at < QUIZ_TTL_MS) return quizCache.value;
+    const value = deps.gateway.getQuiz();
+    quizCache = { at: now(), value };
+    value.catch(() => {
+      quizCache = undefined;
+    });
+    return value;
+  }
+
+  const stageOf = (p: Progress, t: Scores): Stage =>
     deriveStage({ preDone: t.pre, materiDone: !!p.materiAt, postDone: t.post });
 
   function bearer(req: ApiRequest) {
@@ -66,12 +81,7 @@ export function createHandlers(deps: Deps) {
   }
 
   function stageResponse(p: Progress, stage: Stage): ApiResponse {
-    const tallyUrl =
-      stage === 'pre' ? deps.tallyUrl('pre', p, p.jtiPre) : stage === 'post' && p.jtiPost ? deps.tallyUrl('post', p, p.jtiPost) : undefined;
-    return {
-      status: 200,
-      body: { stage, token: issueToken(p.nip, stage, deps.tokenSecret, now()), tallyUrl },
-    };
+    return { status: 200, body: { stage, token: issueToken(p.nip, stage, deps.tokenSecret, now()) } };
   }
 
   async function session(req: ApiRequest): Promise<ApiResponse> {
@@ -100,10 +110,10 @@ export function createHandlers(deps: Deps) {
           // Peserta baru tanpa identitas lengkap: pesan seragam.
           return problem(409, MSG_MISMATCH, { needFull: true });
         }
-        p = await deps.gateway.createProgress(full.value, norm, randomUUID());
+        p = await deps.gateway.createProgress(full.value, norm);
         if (p.namaNorm !== norm) return problem(409, MSG_MISMATCH); // balapan: pendaftar lain lebih dulu
       }
-      const t = await tally(p.nip);
+      const t = await deps.gateway.getScores(p.nip);
       console.log(`[session] nip=${maskNip(p.nip)} stage=${stageOf(p, t)}`);
       return stageResponse(p, stageOf(p, t));
     } catch (e) {
@@ -123,8 +133,11 @@ export function createHandlers(deps: Deps) {
     const nip = nipOnly(req);
     if (!nip) return problem(422, 'Isian belum valid', { errors: { nip: 'No Pegawai: 6 digit terakhir atau tulis lengkap (6–10 angka)' } });
     try {
-      const p = await deps.gateway.getProgress(nip);
-      return { status: 200, body: p ? { found: true, hint: maskName(p.nama) } : { found: false } };
+      const s = await state(nip);
+      if (!s) return { status: 200, body: { found: false } };
+      // Hasil masuk ikut dikirim: layar "Ini Anda?" tidak perlu panggilan kedua ke database.
+      const r = stageResponse(s.progress, stageOf(s.progress, s.scores));
+      return { status: 200, body: { found: true, hint: maskName(s.progress.nama), session: r.body } };
     } catch (e) {
       if (e instanceof GatewayUnavailable) return unavailable();
       throw e;
@@ -137,11 +150,10 @@ export function createHandlers(deps: Deps) {
     const nip = nipOnly(req);
     if (!nip) return problem(422, 'Isian belum valid');
     try {
-      const p = await deps.gateway.getProgress(nip);
-      if (!p) return problem(404, 'No Pegawai belum terdaftar.');
-      const t = await tally(p.nip);
-      console.log(`[resume] nip=${maskNip(p.nip)} stage=${stageOf(p, t)}`);
-      return stageResponse(p, stageOf(p, t));
+      const s = await state(nip);
+      if (!s) return problem(404, 'No Pegawai belum terdaftar.');
+      console.log(`[resume] nip=${maskNip(nip)} stage=${stageOf(s.progress, s.scores)}`);
+      return stageResponse(s.progress, stageOf(s.progress, s.scores));
     } catch (e) {
       if (e instanceof GatewayUnavailable) return unavailable();
       throw e;
@@ -153,9 +165,9 @@ export function createHandlers(deps: Deps) {
     const claims = bearer(req);
     if (!claims) return problem(401, 'Sesi tidak valid. Masuk lagi.');
     try {
-      const p = await deps.gateway.getProgress(claims.nip);
-      if (!p) return problem(401, 'Sesi tidak valid. Masuk lagi.');
-      const t = await tally(p.nip);
+      const s = await state(claims.nip);
+      if (!s) return problem(401, 'Sesi tidak valid. Masuk lagi.');
+      const { progress: p, scores: t } = s;
       const stage = stageOf(p, t);
       const done = stage === 'done';
       return {
@@ -181,12 +193,13 @@ export function createHandlers(deps: Deps) {
     const claims = bearer(req);
     if (!claims) return problem(401, 'Sesi tidak valid. Masuk lagi.');
     try {
-      let p = await deps.gateway.getProgress(claims.nip);
-      if (!p) return problem(401, 'Sesi tidak valid. Masuk lagi.');
-      invalidate(p.nip);
-      const t = await tally(p.nip);
-      if (!t.pre) return problem(403, 'Pre test belum terverifikasi.'); // J1-AC6: tidak ada token post
-      if (!p.materiAt) p = await deps.gateway.markMateri(p.nip, randomUUID());
+      invalidate(claims.nip);
+      const s = await state(claims.nip); // satu panggilan, selalu segar
+      if (!s) return problem(401, 'Sesi tidak valid. Masuk lagi.');
+      let p = s.progress;
+      const t = s.scores;
+      if (!t.pre) return problem(403, 'Pre test belum dikerjakan.'); // tidak ada jalan pintas ke post test
+      if (!p.materiAt) p = await deps.gateway.markMateri(p.nip);
       invalidate(p.nip);
       const stage = stageOf(p, t);
       return { status: 200, body: { ok: true, ...(stageResponse(p, stage).body as object) } };
@@ -196,5 +209,66 @@ export function createHandlers(deps: Deps) {
     }
   }
 
-  return { session, lookup, resume, status, materiDone };
+  /** Soal tahap berjalan, TANPA kunci jawaban. */
+  async function quizHandler(req: ApiRequest): Promise<ApiResponse> {
+    if (req.method !== 'GET') return problem(405, 'Method tidak diizinkan');
+    const claims = bearer(req);
+    if (!claims) return problem(401, 'Sesi tidak valid. Masuk lagi.');
+    try {
+      const s = await state(claims.nip);
+      if (!s) return problem(401, 'Sesi tidak valid. Masuk lagi.');
+      const stage = stageOf(s.progress, s.scores);
+      if (stage !== 'pre' && stage !== 'post') return problem(409, 'Tidak ada tes yang perlu dikerjakan.', { stage });
+      const items = await quiz();
+      return {
+        status: 200,
+        body: { stage, questions: items.map(({ no, q, options }) => ({ no, q, options })) },
+      };
+    } catch (e) {
+      if (e instanceof GatewayUnavailable) return unavailable();
+      throw e;
+    }
+  }
+
+  const submitSchema = z.object({
+    stage: z.enum(['pre', 'post']),
+    answers: z.array(z.number().int().min(0).max(25)).min(1).max(100),
+  });
+
+  /** Nilai di server dan simpan. Satu hasil per peserta per tahap, pre dan post terikat ke No Pegawai yang sama. */
+  async function submit(req: ApiRequest): Promise<ApiResponse> {
+    if (req.method !== 'POST') return problem(405, 'Method tidak diizinkan');
+    const claims = bearer(req);
+    if (!claims) return problem(401, 'Sesi tidak valid. Masuk lagi.');
+    const parsed = submitSchema.safeParse(req.body);
+    if (!parsed.success) return problem(422, 'Jawaban belum lengkap');
+    const { stage, answers } = parsed.data;
+    try {
+      invalidate(claims.nip);
+      const s = await state(claims.nip); // selalu segar
+      if (!s) return problem(401, 'Sesi tidak valid. Masuk lagi.');
+      const cur = stageOf(s.progress, s.scores);
+      // Kirim ganda (ketuk dua kali, sinyal putus lalu ulang): tahap itu sudah selesai, kembalikan keadaan terkini.
+      const already = stage === 'pre' ? cur !== 'pre' : cur === 'done';
+      if (already) return { status: 200, body: { ok: true, ...(stageResponse(s.progress, cur).body as object) } };
+      if (cur !== stage) return problem(409, 'Selesaikan tahap sebelumnya lebih dulu.', { stage: cur });
+
+      const items = await quiz();
+      if (answers.length !== items.length) return problem(422, 'Jawaban belum lengkap');
+      if (answers.some((a, i) => a >= items[i]!.options.length)) return problem(422, 'Jawaban tidak valid');
+      const benar = answers.reduce((n, a, i) => n + (a === items[i]!.correct ? 1 : 0), 0);
+      const total = items.length;
+      const skor = Math.round(((benar * 100) / total) * 100) / 100;
+      await deps.gateway.saveAttempt(claims.nip, stage, answers, { benar, total, skor });
+      invalidate(claims.nip);
+      const next = stageOf(s.progress, { ...s.scores, [stage]: true });
+      console.log(`[submit] nip=${maskNip(claims.nip)} stage=${stage} benar=${benar}/${total}`);
+      return { status: 200, body: { ok: true, ...(stageResponse(s.progress, next).body as object) } };
+    } catch (e) {
+      if (e instanceof GatewayUnavailable) return unavailable();
+      throw e;
+    }
+  }
+
+  return { session, lookup, resume, status, materiDone, quiz: quizHandler, submit };
 }

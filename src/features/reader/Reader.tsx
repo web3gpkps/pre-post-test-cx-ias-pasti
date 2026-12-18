@@ -2,7 +2,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { TOTAL_SLIDES } from '../../domain/slides';
 import { ApiError, api, type MateriResult } from '../../shared/api';
 
-const src = (n: number) => `/slides/${String(n).padStart(3, '0')}.webp`;
+// ?v=hd naikkan versi: slide lama (960 px) di cache peserta tidak dipakai lagi.
+const src = (n: number) => `/slides/${String(n).padStart(3, '0')}.webp?v=hd`;
 
 export function Reader({ token, onNext }: { token: string; onNext: (r: MateriResult) => void }) {
   const [i, setI] = useState(1);
@@ -32,6 +33,7 @@ export function Reader({ token, onNext }: { token: string; onNext: (r: MateriRes
   // Prefetch slide berikutnya.
   useEffect(() => {
     if (i < TOTAL_SLIDES) new Image().src = src(i + 1);
+    if (i + 1 < TOTAL_SLIDES) new Image().src = src(i + 2);
   }, [i]);
 
   const clampPan = useCallback((p: { x: number; y: number }, z: number) => {
@@ -141,7 +143,7 @@ export function Reader({ token, onNext }: { token: string; onNext: (r: MateriRes
     },
   };
 
-  const canContinue = reached >= TOTAL_SLIDES && !!result?.tallyUrl;
+  const canContinue = reached >= TOTAL_SLIDES && result?.stage === 'post';
   const pct = Math.round((reached / TOTAL_SLIDES) * 100);
 
   return (
@@ -155,7 +157,7 @@ export function Reader({ token, onNext }: { token: string; onNext: (r: MateriRes
       </div>
       <div className="slide" {...swipe} onClick={() => setFull(true)} role="button" tabIndex={0} aria-label="Buka slide dalam layar penuh"
         onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') setFull(true); }}>
-        <img key={i} src={src(i)} alt={`Slide ${i} dari ${TOTAL_SLIDES}`} width={960} height={540} decoding="async" draggable={false} />
+        <img key={i} src={src(i)} alt={`Slide ${i} dari ${TOTAL_SLIDES}`} width={2000} height={1125} decoding="async" draggable={false} />
       </div>
       <button className="btn" onClick={() => setFull(true)}>⛶ Layar penuh</button>
       <div className="nav">

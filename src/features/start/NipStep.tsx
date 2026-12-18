@@ -15,6 +15,7 @@ interface Props {
 export function NipStep({ initial = '', onNew, onResult, onBack }: Props) {
   const [nip, setNip] = useState(initial);
   const [hint, setHint] = useState<string | null>(null);
+  const [found, setFound] = useState<SessionResult | null>(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
 
@@ -27,7 +28,10 @@ export function NipStep({ initial = '', onNew, onResult, onBack }: Props) {
     setBusy(true);
     try {
       const r = await api.lookup(n);
-      if (r.found) setHint(r.hint ?? '');
+      if (r.found && r.session) {
+        setFound(r.session);
+        setHint(r.hint ?? '');
+      }
       else onNew(n);
     } catch (e) {
       setError(e instanceof ApiError ? e.message : 'Terjadi kesalahan. Coba lagi.');
@@ -36,18 +40,11 @@ export function NipStep({ initial = '', onNew, onResult, onBack }: Props) {
     }
   }
 
-  async function confirm() {
-    setError('');
-    setBusy(true);
-    try {
-      const r = await api.resume(nip.trim());
-      saveResume({ nip: nip.trim() });
-      onResult(r);
-    } catch (e) {
-      setError(e instanceof ApiError ? e.message : 'Terjadi kesalahan. Coba lagi.');
-    } finally {
-      setBusy(false);
-    }
+  /** Hasil masuk sudah dibawa lookup: konfirmasi langsung, tanpa menunggu server lagi. */
+  function confirm() {
+    if (!found) return;
+    saveResume({ nip: nip.trim() });
+    onResult(found);
   }
 
   if (hint !== null) {
@@ -57,10 +54,10 @@ export function NipStep({ initial = '', onNew, onResult, onBack }: Props) {
         <p className="sub">No Pegawai <b>{nip.trim()}</b> sudah terdaftar atas nama:</p>
         <p className="who">{hint || '(tanpa nama)'}</p>
         {error && <p className="banner err" role="alert">{error}</p>}
-        <button className="btn primary" onClick={confirm} disabled={busy}>
-          {busy ? 'Memproses…' : 'Ya, lanjutkan'}
+        <button className="btn primary" onClick={confirm}>
+          Ya, lanjutkan
         </button>
-        <button className="btn link" onClick={() => { setHint(null); setError(''); }} disabled={busy}>
+        <button className="btn link" onClick={() => { setHint(null); setFound(null); setError(''); }}>
           Bukan saya, ganti No Pegawai
         </button>
       </section>

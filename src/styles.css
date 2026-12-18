@@ -73,9 +73,26 @@ p { margin: .4rem 0; }
 .banner { border-radius: 10px; padding: 10px 12px; margin: 12px 0 0; }
 .banner.err { background: #fdecea; border: 1px solid #f3b8b3; }
 
-.frame-wrap { display: flex; flex-direction: column; flex: 1; gap: 8px; margin: -4px -4px 0; }
-.frame-head { padding: 0 4px; } .frame-head p { color: var(--muted); font-size: .9rem; margin: 0; }
-.frame { flex: 1; width: 100%; min-height: 70dvh; border: 0; border-radius: var(--r); background: #fff; box-shadow: 0 1px 3px rgba(30,60,30,.10); }
+.quiz-head h1 { margin: 0 0 2px; }
+.quiz-head .lead { margin: 0 0 8px; }
+.quiz-bar { height: 6px; border-radius: 3px; background: var(--line); overflow: hidden; }
+.quiz-bar span { display: block; height: 100%; background: var(--grad); transition: width .25s; }
+.quiz-q { border: 0; margin: 18px 0 0; padding: 0; min-width: 0; }
+.quiz-q legend { font-size: 1.08rem; font-weight: 700; line-height: 1.4; padding: 0; margin-bottom: 12px; }
+.opt { display: flex; align-items: flex-start; gap: 12px; padding: 12px 14px; margin: 0 0 10px; border: 1.5px solid var(--line); border-radius: 12px; background: #fff; cursor: pointer; min-height: 52px; }
+.opt:hover { border-color: var(--mint); }
+.opt.on { border-color: var(--blue); background: #eef8f1; }
+.opt input { position: absolute; opacity: 0; pointer-events: none; }
+.opt:has(input:focus-visible) { outline: 3px solid rgba(61,191,127,.45); outline-offset: 1px; }
+.opt-key { flex: none; width: 28px; height: 28px; border-radius: 8px; border: 1.5px solid var(--line); display: grid; place-items: center; font-weight: 700; font-size: .85rem; color: var(--muted); }
+.opt.on .opt-key { background: var(--blue); border-color: var(--blue); color: #fff; }
+.opt-txt { padding-top: 3px; line-height: 1.4; }
+.quiz-nav { display: grid; grid-template-columns: 1fr 1.4fr; gap: 10px; margin-top: 6px; }
+.quiz-nav .btn { margin-top: 4px; }
+.quiz-dots { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 16px; justify-content: center; }
+.quiz-dots .dot { width: 34px; height: 34px; border-radius: 10px; border: 1.5px solid var(--line); background: #fff; color: var(--muted); font-weight: 600; cursor: pointer; }
+.quiz-dots .dot.ok { background: #eef8f1; border-color: var(--mint); color: var(--blue); }
+.quiz-dots .dot.now { background: var(--blue); border-color: var(--blue); color: #fff; }
 
 .spinner { width: 44px; height: 44px; margin: 8px auto 14px; border-radius: 50%; border: 4px solid var(--line); border-top-color: var(--blue); animation: spin 1s linear infinite; }
 .spinner.stop { animation: none; border-top-color: #f5a300; }
@@ -130,7 +147,7 @@ p { margin: .4rem 0; }
 @media (orientation: landscape) and (max-height: 500px) { .fs-hint { display: none; } .fs-nav { padding: 4px 10px 6px; } .fs-go { min-height: 40px; } }
 
 /* Zoom materi layar penuh */
-.fs-zoom { position: absolute; inset: 0; display: grid; place-items: center; transform-origin: center; will-change: transform; }
+.fs-zoom { position: absolute; inset: 0; display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); place-items: center; transform-origin: center; will-change: transform; }
 .fs-stage.zoomed { cursor: grab; touch-action: none; } .fs-stage.zoomed:active { cursor: grabbing; }
 .fs-btn:disabled { opacity: .35; cursor: default; }
 .fs-pct { width: auto; min-width: 58px; padding: 0 10px; border-radius: 22px; font-size: .85rem; font-weight: 600; }
@@ -138,3 +155,19 @@ p { margin: .4rem 0; }
 @media (max-width: 420px) { .fs-actions { gap: 5px; } .fs-btn { width: 40px; height: 40px; } .fs-pct { min-width: 50px; } }
 
 .who{font-size:22px;font-weight:700;letter-spacing:.5px;margin:4px 0 18px;color:#138a2e}
+
+.eyebrow{margin:0 0 4px;font-size:13px;font-weight:700;letter-spacing:.6px;text-transform:uppercase;color:#138a2e}
+.pasti{list-style:none;padding:0;margin:16px 0;display:grid;gap:8px}
+.pasti li{display:flex;gap:12px;align-items:center;background:#f1faf3;border:1px solid #d3efd9;border-radius:12px;padding:10px 12px}
+.pasti .ltr{flex:none;width:36px;height:36px;border-radius:10px;background:#138a2e;color:#fff;font-weight:800;font-size:18px;display:grid;place-items:center}
+.pasti b{display:block;font-size:15px}
+.pasti small{display:block;font-size:13.5px;color:#4a5a50;line-height:1.35}
+.lead.small{font-size:14px}
+
+/* HP landscape: tombol sebelumnya/berikutnya di samping slide, supaya slide memakai hampir seluruh tinggi layar. */
+@media (orientation: landscape) and (max-height: 500px) {
+  .fs-nav { position: absolute; left: 0; right: 0; top: 60px; bottom: 0; display: flex; justify-content: space-between; align-items: center; padding: 0 6px; pointer-events: none; z-index: 2; }
+  .fs-go { pointer-events: auto; width: 104px; min-height: 56px; padding: 0 4px; font-size: .85rem; background: rgba(0,0,0,.5); }
+  .fs-go.next { background: var(--mint); }
+  .fs-stage { padding-bottom: 8px; }
+}

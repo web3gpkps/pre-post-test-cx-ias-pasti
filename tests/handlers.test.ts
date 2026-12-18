@@ -3,11 +3,14 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { createHandlers, type ApiRequest } from '../server/handlers';
-import { GatewayUnavailable, type Gateway } from '../server/gateway';
+import { GatewayUnavailable, type Gateway, type QuizItem } from '../server/gateway';
 import { MockGateway } from '../server/mockGateway';
-import type { Progress } from '../server/gateway';
 
 const full = { nip: '123456', nama: 'Budi Santoso', unit: 'OCS', station: '( CGK ) - Cengkareng, Bandara Int. Soekarno-Hatta', hp: '081234567890' };
+// 4 soal, kunci: B, A, D, C (indeks 1, 0, 3, 2).
+const QUIZ: QuizItem[] = [1, 0, 3, 2].map((correct, k) => ({ no: k + 1, q: `Soal ${k + 1}?`, options: ['A', 'B', 'C', 'D'].map((o) => `${o}${k + 1}`), correct }));
+const KEY = QUIZ.map((x) => x.correct);
+const wrong = (a: number) => (a + 1) % 4;
 const post = (body: unknown, token?: string): ApiRequest => ({
   method: 'POST',
   headers: token ? { authorization: `Bearer ${token}` } : {},
@@ -18,67 +21,116 @@ const get = (token?: string): ApiRequest => ({ method: 'GET', headers: token ? {
 let gw: MockGateway;
 let h: ReturnType<typeof createHandlers>;
 beforeEach(() => {
-  gw = new MockGateway(join(mkdtempSync(join(tmpdir(), 'pt-')), 'db.json'));
-  h = createHandlers({
-    gateway: gw,
-    tokenSecret: 'test-secret',
-    tallyUrl: (stage: 'pre' | 'post', p: Progress, jti: string) => `https://tally.test/${stage}?nip=${p.nip}&token=${jti}`,
-    statusCacheMs: 0,
+  gw = new MockGateway(join(mkdtempSync(join(tmpdir(), 'pt-')), 'db.json'), QUIZ);
+  h = createHandlers({ gateway: gw, tokenSecret: 'test-secret', statusCacheMs: 0 });
+});
+
+async function start() {
+  const s = await h.session(post(full));
+  return s.body as { stage: string; token: string };
+}
+type Sub = { ok: boolean; stage: string; token: string };
+const submitPre = async (token: string, answers = KEY) => (await h.submit(post({ stage: 'pre', answers }, token))).body as Sub;
+const submitPost = async (token: string, answers = KEY) => (await h.submit(post({ stage: 'post', answers }, token))).body as Sub;
+/** Peserta sampai di tahap materi dengan skor pre tertentu. */
+async function toMateri(answers = KEY) {
+  const s = await start();
+  return submitPre(s.token, answers);
+}
+
+describe('alur penuh', () => {
+  it('pre → materi → post → selesai, skor dinilai server', async () => {
+    const s = await start();
+    expect(s.stage).toBe('pre');
+    const pre = await submitPre(s.token, [1, 0, 0, 0]); // 2 dari 4 benar → 50
+    expect(pre).toMatchObject({ ok: true, stage: 'materi' });
+    const m = (await h.materiDone(post({}, pre.token))).body as Sub;
+    expect(m).toMatchObject({ ok: true, stage: 'post' });
+    const fin = await submitPost(m.token, KEY); // semua benar → 100
+    expect(fin.stage).toBe('done');
+    const st = (await h.status(get(fin.token))).body as { stage: string; skorPre: number; skorPost: number };
+    expect(st).toMatchObject({ stage: 'done', skorPre: 50, skorPost: 100 });
+  });
+  it('rumus skor = benar × 100 / jumlah soal, dibulatkan 2 desimal', async () => {
+    const s = await start();
+    await submitPre(s.token, [1, wrong(0), wrong(3), wrong(2)]); // 1 dari 4 = 25
+    expect((await gw.getScores('123456')).skorPre).toBe(25);
+  });
+  it('materi-done ditolak sebelum pre dikerjakan, tidak ada jalan pintas ke post', async () => {
+    const s = await start();
+    expect((await h.materiDone(post({}, s.token))).status).toBe(403);
+    expect((await h.submit(post({ stage: 'post', answers: KEY }, s.token))).status).toBe(409);
+    expect((await gw.getScores('123456')).post).toBe(false);
+  });
+  it('skor tidak muncul sebelum selesai', async () => {
+    const r = await toMateri();
+    const st = (await h.status(get(r.token))).body as Record<string, unknown>;
+    expect(st.skorPre).toBeUndefined();
+    expect(st.pre).toBe(true);
+  });
+  it('pre dan post tersimpan pada No Pegawai yang sama', async () => {
+    const r = await toMateri([1, 0, 3, wrong(2)]);
+    const m = (await h.materiDone(post({}, r.token))).body as Sub;
+    await submitPost(m.token, KEY);
+    expect(await gw.getScores('123456')).toEqual({ pre: true, post: true, skorPre: 75, skorPost: 100 });
   });
 });
 
-async function startAndPre() {
-  const s = await h.session(post(full));
-  const b = s.body as { stage: string; token: string; tallyUrl: string };
-  const tok = new URL(b.tallyUrl).searchParams.get('token')!;
-  return { ...b, jti: tok };
-}
-
-describe('alur penuh J1', () => {
-  it('pre → materi → post → selesai', async () => {
-    const s = await startAndPre();
-    expect(s.stage).toBe('pre');
-    gw.recordTally('pre', '123456', s.jti, 60);
-    const st = (await h.status(get(s.token))).body as { stage: string; token: string };
-    expect(st.stage).toBe('materi');
-    const m = (await h.materiDone(post({}, st.token))).body as { ok: boolean; stage: string; token: string; tallyUrl: string };
-    expect(m).toMatchObject({ ok: true, stage: 'post' });
-    gw.recordTally('post', '123456', new URL(m.tallyUrl).searchParams.get('token')!, 85);
-    const fin = (await h.status(get(m.token))).body as { stage: string; skorPre: number; skorPost: number };
-    expect(fin.stage).toBe('done');
-    expect(fin.skorPre).toBe(60);
-    expect(fin.skorPost).toBe(85);
+describe('soal dan penilaian', () => {
+  it('soal dikirim tanpa kunci jawaban', async () => {
+    const s = await start();
+    const r = await h.quiz(get(s.token));
+    expect(r.status).toBe(200);
+    const body = r.body as { stage: string; questions: Record<string, unknown>[] };
+    expect(body.stage).toBe('pre');
+    expect(body.questions).toHaveLength(4);
+    expect(JSON.stringify(body)).not.toContain('correct');
+    expect(Object.keys(body.questions[0]!).sort()).toEqual(['no', 'options', 'q']);
   });
-  it('J1-AC6: materi-done ditolak sebelum pre terverifikasi, tidak ada token post', async () => {
-    const s = await startAndPre();
-    const r = await h.materiDone(post({}, s.token));
-    expect(r.status).toBe(403);
-    expect((await gw.getProgress('123456'))?.jtiPost).toBeUndefined();
+  it('soal tidak bisa diambil saat tahap materi atau selesai', async () => {
+    const r = await toMateri();
+    expect((await h.quiz(get(r.token))).status).toBe(409);
   });
-  it('baris Tally dengan token salah dianggap di luar alur', async () => {
-    const s = await startAndPre();
-    gw.recordTally('pre', '123456', 'token-palsu');
-    const st = (await h.status(get(s.token))).body as { stage: string };
-    expect(st.stage).toBe('pre');
+  it('jawaban kurang, kelebihan, atau di luar pilihan ditolak', async () => {
+    const s = await start();
+    expect((await h.submit(post({ stage: 'pre', answers: [1, 0, 3] }, s.token))).status).toBe(422);
+    expect((await h.submit(post({ stage: 'pre', answers: [1, 0, 3, 2, 1] }, s.token))).status).toBe(422);
+    expect((await h.submit(post({ stage: 'pre', answers: [1, 0, 3, 9] }, s.token))).status).toBe(422);
+    expect((await h.submit(post({ stage: 'pre', answers: [1, 0, 3, -1] }, s.token))).status).toBe(422);
+    expect((await h.submit(post({ stage: 'pre', answers: [1, 0, 3, null] }, s.token))).status).toBe(422);
+    expect((await gw.getScores('123456')).pre).toBe(false);
   });
-  it('skor tidak muncul sebelum selesai', async () => {
-    const s = await startAndPre();
-    gw.recordTally('pre', '123456', s.jti);
-    const st = (await h.status(get(s.token))).body as Record<string, unknown>;
-    expect(st.skorPre).toBeUndefined();
+  it('kirim ganda tidak menimpa skor pertama', async () => {
+    const s = await start();
+    await submitPre(s.token, [1, 0, 3, 2]); // 100
+    const again = await h.submit(post({ stage: 'pre', answers: [0, 1, 0, 0] }, s.token));
+    expect(again.status).toBe(200);
+    expect((again.body as Sub).stage).toBe('materi');
+    expect((await gw.getScores('123456')).skorPre).toBe(100);
+  });
+  it('kirim post berulang setelah selesai tetap idempoten', async () => {
+    const r = await toMateri();
+    const m = (await h.materiDone(post({}, r.token))).body as Sub;
+    await submitPost(m.token, [0, 1, 0, 0]);
+    const again = await h.submit(post({ stage: 'post', answers: KEY }, m.token));
+    expect((again.body as Sub).stage).toBe('done');
+    expect((await gw.getScores('123456')).skorPost).toBe(0);
+  });
+  it('wajib token', async () => {
+    expect((await h.quiz(get())).status).toBe(401);
+    expect((await h.submit(post({ stage: 'pre', answers: KEY }))).status).toBe(401);
   });
 });
 
 describe('J2 masuk lagi', () => {
   it('lanjut ke materi setelah pre (J2-AC1) tanpa identitas lengkap', async () => {
-    const s = await startAndPre();
-    gw.recordTally('pre', '123456', s.jti);
+    await toMateri();
     const r = await h.session(post({ nip: '123456', nama: 'budi  santoso' }));
     expect(r.status).toBe(200);
     expect((r.body as { stage: string }).stage).toBe('materi');
   });
   it('J2-AC4: nama beda ditolak, pesan sama dengan NIP tak dikenal', async () => {
-    await startAndPre();
+    await start();
     const salah = await h.session(post({ nip: '123456', nama: 'Orang Lain' }));
     const asing = await h.session(post({ nip: '999999', nama: 'Orang Lain' }));
     expect(salah.status).toBe(409);
@@ -86,7 +138,7 @@ describe('J2 masuk lagi', () => {
     expect((salah.body as { title: string }).title).toBe((asing.body as { title: string }).title);
   });
   it('tidak menimpa identitas yang sudah ada dan tidak membocorkan HP/unit/station', async () => {
-    await startAndPre();
+    await start();
     const r = await h.session(post({ ...full, unit: 'LAIN', hp: '089999999999' }));
     expect(JSON.stringify(r.body)).not.toContain('081234567890');
     expect((await gw.getProgress('123456'))?.unit).toBe('OCS');
@@ -99,33 +151,37 @@ describe('J2 masuk lagi', () => {
 
 describe('masuk dengan No Pegawai saja', () => {
   it('lookup: terdaftar → hint nama tersamar tanpa membocorkan data lain', async () => {
-    await startAndPre();
+    await start();
     const r = await h.lookup(post({ nip: '123456' }));
     expect(r.status).toBe(200);
-    expect(r.body).toEqual({ found: true, hint: 'Bu••• Sa•••' });
+    expect(r.body).toMatchObject({ found: true, hint: 'Bu••• Sa•••' });
     expect(JSON.stringify(r.body)).not.toContain('081234567890');
+  });
+  it('lookup: ikut mengirim hasil masuk (stage + token) agar konfirmasi tanpa panggilan kedua', async () => {
+    await start();
+    const r = (await h.lookup(post({ nip: '123456' }))).body as { session: { stage: string; token: string } };
+    expect(r.session.stage).toBe('pre');
+    expect(r.session.token).toBeTruthy();
   });
   it('lookup: tidak terdaftar → found false; NIP tak valid → 422', async () => {
     expect((await h.lookup(post({ nip: '999999' }))).body).toEqual({ found: false });
     expect((await h.lookup(post({ nip: 'abc' }))).status).toBe(422);
   });
   it('resume: NIP terdaftar langsung ke tahap terakhir, 404 bila tidak ada', async () => {
-    const s = await startAndPre();
-    gw.recordTally('pre', '123456', s.jti);
+    await toMateri();
     const r = await h.resume(post({ nip: '123456' }));
     expect(r.status).toBe(200);
     expect((r.body as { stage: string }).stage).toBe('materi');
     expect((await h.resume(post({ nip: '555555' }))).status).toBe(404);
   });
   it('NIP 6 digit vs lengkap + nama sama → orang yang sama (tidak membuat baris baru)', async () => {
-    const s = await startAndPre(); // terdaftar "123456"
-    gw.recordTally('pre', '123456', s.jti);
+    await toMateri(); // terdaftar "123456"
     const r = await h.session(post({ ...full, nip: '0123456' }));
     expect((r.body as { stage: string }).stage).toBe('materi');
     expect(await gw.getProgress('0123456')).toBeNull();
   });
   it('NIP berkerabat tetapi nama beda → orang lain, daftar baru', async () => {
-    await startAndPre();
+    await start();
     const r = await h.session(post({ ...full, nip: '0123456', nama: 'Siti Aminah' }));
     expect((r.body as { stage: string }).stage).toBe('pre');
     expect((await gw.getProgress('0123456'))?.nama).toBe('Siti Aminah');
@@ -144,35 +200,43 @@ describe('keamanan', () => {
 });
 
 describe('degradasi', () => {
-  it('Apps Script mati → 503', async () => {
+  it('database mati → 503', async () => {
     const down: Gateway = {
       getProgress: async () => { throw new GatewayUnavailable(); },
       createProgress: async () => { throw new GatewayUnavailable(); },
       markMateri: async () => { throw new GatewayUnavailable(); },
-      getTally: async () => { throw new GatewayUnavailable(); },
+      getScores: async () => { throw new GatewayUnavailable(); },
       findRelated: async () => { throw new GatewayUnavailable(); },
+      getState: async () => { throw new GatewayUnavailable(); },
+      getQuiz: async () => { throw new GatewayUnavailable(); },
+      saveAttempt: async () => { throw new GatewayUnavailable(); },
     };
-    const hd = createHandlers({ gateway: down, tokenSecret: 's', tallyUrl: () => '' });
+    const hd = createHandlers({ gateway: down, tokenSecret: 's' });
     expect((await hd.session(post(full))).status).toBe(503);
   });
-  it('cache 5 detik menggabungkan panggilan getTally', async () => {
+  it('cache 5 detik menggabungkan panggilan ke database', async () => {
     let calls = 0;
     const base = gw;
     const counting: Gateway = {
       getProgress: (n) => base.getProgress(n),
-      createProgress: (a, b, c) => base.createProgress(a, b, c),
-      markMateri: (a, b) => base.markMateri(a, b),
-      getTally: (n) => { calls++; return base.getTally(n); },
+      createProgress: (a, b) => base.createProgress(a, b),
+      markMateri: (a) => base.markMateri(a),
+      getScores: (n) => base.getScores(n),
+      getState: (n) => { calls++; return base.getState(n); },
       findRelated: (n) => base.findRelated(n),
+      getQuiz: () => base.getQuiz(),
+      saveAttempt: (a, b, c, d) => base.saveAttempt(a, b, c, d),
     };
     let t = 1000;
-    const hc = createHandlers({ gateway: counting, tokenSecret: 's', tallyUrl: () => '', now: () => t, statusCacheMs: 5000 });
+    const hc = createHandlers({ gateway: counting, tokenSecret: 's', now: () => t, statusCacheMs: 5000 });
     const s = (await hc.session(post(full))).body as { token: string };
     calls = 0;
     await Promise.all([hc.status(get(s.token)), hc.status(get(s.token)), hc.status(get(s.token))]);
-    expect(calls).toBe(0); // dilayani dari cache hasil session
+    expect(calls).toBe(1); // tiga request bersamaan digabung jadi satu panggilan database
+    await hc.status(get(s.token));
+    expect(calls).toBe(1); // masih dalam 5 detik: dari cache
     t += 6000;
     await Promise.all([hc.status(get(s.token)), hc.status(get(s.token))]);
-    expect(calls).toBe(1);
+    expect(calls).toBe(2);
   });
 });

@@ -1,35 +1,42 @@
-import { useState } from 'react';
+const VALUES = [
+  { k: 'P', t: 'Peduli', d: 'Pahami kebutuhan dengan empati' },
+  { k: 'A', t: 'Andal', d: 'Berikan layanan yang prima secara konsisten' },
+  { k: 'S', t: 'Solutif', d: 'Penuhi kebutuhan secara tepat hingga tuntas' },
+  { k: 'T', t: 'Tanggap', d: 'Bertindak cepat untuk memberikan respons yang tepat' },
+  { k: 'I', t: 'Informatif', d: 'Komunikasi jelas, akurat, dan transparan' },
+];
 
 export function Welcome({ onStart, notice }: { onStart: () => void; notice?: string }) {
-  const [agree, setAgree] = useState(false);
   return (
     <section className="card">
       {notice && <p className="banner err" role="alert">{notice}</p>}
-      <h1>Pre test, materi, lalu post test</h1>
+      <p className="eyebrow">Internalisasi Service Value</p>
+      <h1>“Melayani Sepenuh Hati, Memberi Layanan PASTI”</h1>
       <p className="lead">
-        Satu alur berurutan. Masuk dengan No Pegawai. Kalau terjeda, masuk lagi dengan No Pegawai yang sama dan portal melanjutkan dari tahap terakhir, dari HP atau perangkat apa pun.
+        Sebagai penyedia layanan aviasi, kualitas layanan IAS memengaruhi pengalaman Airlines, Airport, dan penumpang.
+        Tujuan pelatihan ini: memahami dan menerapkan nilai layanan <b>PASTI</b> agar setiap layanan memenuhi standar
+        secara konsisten.
       </p>
+      <ul className="pasti" aria-label="Nilai layanan PASTI">
+        {VALUES.map((v) => (
+          <li key={v.k}>
+            <span className="ltr" aria-hidden="true">{v.k}</span>
+            <span>
+              <b>{v.t}</b>
+              <small>{v.d}</small>
+            </span>
+          </li>
+        ))}
+      </ul>
       <ol className="flow">
         <li><b>Pre test</b> mengukur pemahaman awal.</li>
         <li><b>Materi</b> 35 slide, wajib dibuka sampai slide terakhir.</li>
         <li><b>Post test</b> terbuka setelah materi selesai.</li>
       </ol>
-      <div className="notice">
-        <strong>Pemberitahuan data pribadi</strong>
-        <p>
-          Kami mengumpulkan nama, No Pegawai, unit, station, dan No HP untuk mencocokkan hasil pre dan post test.
-          Data disimpan di Google Sheet milik tim Learning/HC dan diproses melalui Tally serta Vercel. Data hanya
-          untuk evaluasi pelatihan ini. Permintaan akses, koreksi, atau hapus data lewat admin Learning/HC.
-        </p>
-      </div>
-      <label className="check">
-        <input type="checkbox" checked={agree} onChange={(e) => setAgree(e.target.checked)} />
-        <span>Saya sudah membaca dan menyetujui pemberitahuan di atas.</span>
-      </label>
-      <button className="btn primary" disabled={!agree} onClick={onStart}>
-        Lanjut
+      <p className="lead small">Masuk dengan No Pegawai. Kalau terjeda, masuk lagi dengan No Pegawai yang sama dan portal melanjutkan dari tahap terakhir.</p>
+      <button className="btn primary" onClick={onStart}>
+        Mulai
       </button>
     </section>
   );
 }
-

@@ -9,7 +9,8 @@ var TAB_POST = 'POST TEST PASTI - TALLY'; // nama tab yang ditulis Tally
 var TAB_PROGRESS = 'Progress';
 var TAB_VALIDASI = 'Validasi';
 var PROGRESS_COLS = ['nip', 'nama', 'nama_norm', 'unit', 'station', 'kode_cabang', 'hp', 'mulai_at', 'materi_at', 'jti_pre', 'jti_post'];
-var ACTIONS = ['get', 'create', 'materi', 'tally', 'cari'];
+var ACTIONS = ['get', 'create', 'materi', 'tally', 'cari', 'state'];
+var CACHE_TTL = 300; // detik: cache Progress; dihapus saat create/materi, dan kedaluwarsa cepat bila baris dibersihkan manual
 
 function setup() {
   var ss = SpreadsheetApp.getActive();
@@ -29,6 +30,7 @@ function doPost(e) {
     if (!secret || !verify_(req, secret)) return out_({ ok: false });
     if (ACTIONS.indexOf(req.aksi) < 0) return out_({ ok: false });
     var lock = LockService.getScriptLock();
+    if (req.aksi === 'state') return out_({ ok: true, data: state_(req.payload.nip) });
     if (req.aksi === 'cari') return out_({ ok: true, data: related_(req.payload.nip) });
     if (req.aksi === 'tally' || req.aksi === 'get') {
       return out_({ ok: true, data: req.aksi === 'get' ? getProgress_(req.payload.nip) : tally_(req.payload.nip) });
@@ -51,7 +53,9 @@ function verify_(req, secret) {
   return hex === req.sig;
 }
 
-function progressSheet_() { return SpreadsheetApp.getActive().getSheetByName(TAB_PROGRESS); }
+var ss_cache_ = null;
+function ss_() { return ss_cache_ || (ss_cache_ = SpreadsheetApp.getActive()); } // dibuka sekali per eksekusi
+function progressSheet_() { return ss_().getSheetByName(TAB_PROGRESS); }
 
 function rowToObj_(r) {
   return {
@@ -69,9 +73,16 @@ function findRow_(nip) {
 }
 
 function getProgress_(nip) {
+  var cache = CacheService.getScriptCache(), key = 'p:' + nip;
+  var hit = cache.get(key);
+  if (hit) return JSON.parse(hit);
   var row = findRow_(nip);
-  return row ? rowToObj_(progressSheet_().getRange(row, 1, 1, PROGRESS_COLS.length).getValues()[0]) : null;
+  var p = row ? rowToObj_(progressSheet_().getRange(row, 1, 1, PROGRESS_COLS.length).getValues()[0]) : null;
+  if (p) cache.put(key, JSON.stringify(p), CACHE_TTL); // yang belum terdaftar tidak di-cache
+  return p;
 }
+
+function dropCache_(nip) { CacheService.getScriptCache().remove('p:' + nip); }
 
 // No Pegawai berkerabat: yang pendek (min. 6 digit) adalah ekor dari yang panjang.
 function related_(nip) {
@@ -92,6 +103,7 @@ function create_(p) {
   if (existing) return existing; // pertama menang
   var i = p.identity;
   progressSheet_().appendRow([String(i.nip), i.nama, p.namaNorm, i.unit, i.station, i.kodeCabang || '', String(i.hp), new Date().toISOString(), '', p.jtiPre, '']);
+  dropCache_(i.nip);
   return getProgress_(i.nip);
 }
 
@@ -103,24 +115,49 @@ function materi_(p) {
     s.getRange(row, 9).setValue(new Date().toISOString());
     s.getRange(row, 11).setValue(p.jtiPost);
   }
+  dropCache_(p.nip);
   return getProgress_(p.nip);
 }
 
 // Baris Tally dihitung sah bila No Pegawai dan token sama dengan baris Progress.
 function tallyRows_(tab) {
-  var s = SpreadsheetApp.getActive().getSheetByName(tab);
+  var s = ss_().getSheetByName(tab);
   if (!s || s.getLastRow() < 2) return [];
   var v = s.getDataRange().getValues(), h = v[0];
   var iNip = h.indexOf('nip') >= 0 ? h.indexOf('nip') : h.indexOf('No Pegawai'), iTok = h.indexOf('token'), iSkor = h.indexOf('Skor');
   return v.slice(1).map(function (r) { return { nip: String(r[iNip]).replace(/\s/g, ''), token: String(r[iTok] || ''), skor: iSkor >= 0 ? Number(r[iSkor]) : undefined }; });
 }
 
+// Cari baris Tally lewat token (TextFinder): waktunya tidak ikut membesar saat baris bertambah.
+function tallyFind_(tab, nip, jti) {
+  var s = ss_().getSheetByName(tab);
+  if (!s || s.getLastRow() < 2 || !jti) return null;
+  var h = s.getRange(1, 1, 1, s.getLastColumn()).getValues()[0];
+  var iNip = h.indexOf('nip') >= 0 ? h.indexOf('nip') : h.indexOf('No Pegawai'), iTok = h.indexOf('token'), iSkor = h.indexOf('Skor');
+  if (iTok < 0 || iNip < 0) return null;
+  var hits = s.getRange(2, iTok + 1, s.getLastRow() - 1, 1).createTextFinder(String(jti)).matchEntireCell(true).findAll();
+  for (var k = 0; k < hits.length; k++) {
+    var r = s.getRange(hits[k].getRow(), 1, 1, h.length).getValues()[0];
+    if (String(r[iNip]).replace(/\s/g, '') === String(nip)) return { skor: iSkor >= 0 ? Number(r[iSkor]) : undefined };
+  }
+  return null;
+}
+
+function tallyOf_(p) {
+  var pre = tallyFind_(TAB_PRE, p.nip, p.jtiPre);
+  var post = p.jtiPost ? tallyFind_(TAB_POST, p.nip, p.jtiPost) : null;
+  return { pre: !!pre, post: !!post, skorPre: pre ? pre.skor : undefined, skorPost: post ? post.skor : undefined };
+}
+
 function tally_(nip) {
   var p = getProgress_(nip);
-  if (!p) return { pre: false, post: false };
-  var pre = tallyRows_(TAB_PRE).filter(function (r) { return r.nip === String(nip) && r.token === p.jtiPre; })[0];
-  var post = p.jtiPost ? tallyRows_(TAB_POST).filter(function (r) { return r.nip === String(nip) && r.token === p.jtiPost; })[0] : null;
-  return { pre: !!pre, post: !!post, skorPre: pre ? pre.skor : undefined, skorPost: post ? post.skor : undefined };
+  return p ? tallyOf_(p) : { pre: false, post: false };
+}
+
+// Progress + Tally dalam satu panggilan.
+function state_(nip) {
+  var p = getProgress_(nip);
+  return p ? { progress: p, tally: tallyOf_(p) } : null;
 }
 
 function neutral_(v) { v = String(v == null ? '' : v); return /^[=+\-@\t\r]/.test(v) ? "'" + v : v; }
