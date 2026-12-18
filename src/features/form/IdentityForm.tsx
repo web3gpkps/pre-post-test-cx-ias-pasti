@@ -122,7 +122,7 @@ export function IdentityForm({ nip, onBack, onResult }: Props) {
             </div>
             {isOther && (
               <div className="field">
-                {label('kodeCabang', 'Kode Cabang (Lainnya)')}
+                {label('kodeCabang', 'Kode Cabang (Manual)')}
                 <input
                   id="kodeCabang"
                   name="kodeCabang"

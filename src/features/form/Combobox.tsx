@@ -6,7 +6,7 @@ interface Props {
   options: readonly string[];
   onChange: (v: string) => void;
   invalid?: boolean;
-  /** Opsi yang ditawarkan bila pencarian tidak menemukan hasil (mis. "Lainnya / Other"). */
+  /** Opsi yang ditawarkan bila pencarian tidak menemukan hasil (mis. "Isi Cabang Manual"). */
   fallback?: string;
 }
 

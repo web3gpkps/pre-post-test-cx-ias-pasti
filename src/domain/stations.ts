@@ -1,7 +1,8 @@
 /** Opsi dropdown "Station / Cabang Bandara" — disalin dari form Tally pre test (urutan sama). */
-export const STATION_OTHER = 'Lainnya / Other';
+export const STATION_OTHER = 'Isi Cabang Manual';
 
 export const STATIONS: readonly string[] = [
+  '( KPS ) - Gapura Kantor Pusat',
   '( AMQ ) - Ambon, Bandara Int. Pattimura',
   '( BJW ) - Bajawa, Bandara Soa',
   '( ABU ) - Atambua, Bandara A.A. Bere Tallo',

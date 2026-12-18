@@ -20,13 +20,13 @@ describe('identitas', () => {
     const r = toFullIdentity({ nip: '123456', nama: 'Budi' });
     expect(r).toEqual({ ok: false, missing: ['unit', 'hp'] });
   });
-  it('Station opsional, tetapi Lainnya mewajibkan kode cabang', () => {
+  it('Station opsional, tetapi Isi Cabang Manual mewajibkan kode cabang', () => {
     const base = { nip: '123456', nama: 'Budi', unit: 'OCS', hp: '081234567890' };
     expect(toFullIdentity(base).ok).toBe(true);
-    expect(toFullIdentity({ ...base, station: 'Lainnya / Other' })).toEqual({ ok: false, missing: ['kodeCabang'] });
-    const ok = toFullIdentity({ ...base, station: 'Lainnya / Other', kodeCabang: 'KPS' });
+    expect(toFullIdentity({ ...base, station: 'Isi Cabang Manual' })).toEqual({ ok: false, missing: ['kodeCabang'] });
+    const ok = toFullIdentity({ ...base, station: 'Isi Cabang Manual', kodeCabang: 'KPS' });
     expect(ok.ok && ok.value.kodeCabang).toBe('KPS');
-    // kode cabang diabaikan bila bukan Lainnya
+    // kode cabang diabaikan bila bukan Isi Cabang Manual
     const cgk = toFullIdentity({ ...base, station: '( CGK ) - Cengkareng, Bandara Int. Soekarno-Hatta', kodeCabang: 'KPS' });
     expect(cgk.ok && cgk.value.kodeCabang).toBe('');
   });

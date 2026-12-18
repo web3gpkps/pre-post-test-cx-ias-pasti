@@ -62,7 +62,7 @@ export function toFullIdentity(i: SessionInput): { ok: true; value: Identity } |
   const missing: string[] = [];
   if (!i.unit) missing.push('unit');
   if (!i.hp) missing.push('hp');
-  // Sama dengan Tally: Station opsional, tetapi memilih "Lainnya / Other" mewajibkan Kode Cabang.
+  // Sama dengan Tally: Station opsional, tetapi memilih "Isi Cabang Manual" mewajibkan Kode Cabang.
   if (i.station === STATION_OTHER && !i.kodeCabang) missing.push('kodeCabang');
   if (missing.length) return { ok: false, missing };
   return {
