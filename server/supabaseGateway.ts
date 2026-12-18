@@ -1,5 +1,5 @@
 import type { Identity } from '../src/domain/identity.js';
-import { GatewayUnavailable, type Attempt, type Gateway, type Progress, type QuizItem, type Scores } from './gateway.js';
+import { GatewayUnavailable, type Attempt, type Gateway, type Progress, type QuizItem, type ReportRow, type Scores } from './gateway.js';
 
 /**
  * Klien Supabase lewat PostgREST (fetch, tanpa SDK). Fungsi SQL `portal_*` menjawab satu panggilan per aksi.
@@ -56,6 +56,19 @@ export class SupabaseGateway implements Gateway {
   }
   findRelated(nip: string) {
     return this.rpc<Progress[]>('portal_related', { p_nip: nip });
+  }
+  async getReport(): Promise<ReportRow[]> {
+    let res: Response;
+    try {
+      res = await this.fetchImpl(`${this.url}/rest/v1/laporan?select=*&order=mulai_at.asc&limit=20000`, {
+        headers: this.headers(),
+        signal: AbortSignal.timeout(15_000),
+      });
+    } catch {
+      throw new GatewayUnavailable();
+    }
+    if (!res.ok) throw new GatewayUnavailable(`Supabase ${res.status}`);
+    return (await res.json()) as ReportRow[];
   }
   getQuiz() {
     return this.rpc<QuizItem[]>('portal_soal');

@@ -24,10 +24,10 @@ export function getRuntime(): Runtime {
   if (url && !key) throw new Error('SUPABASE_SECRET_KEY wajib diisi');
 
   if (url && key) {
-    cached = { mode: 'supabase', handlers: createHandlers({ gateway: new SupabaseGateway(url, key), tokenSecret }) };
+    cached = { mode: 'supabase', handlers: createHandlers({ gateway: new SupabaseGateway(url, key), tokenSecret, reportKey: process.env.LAPORAN_KEY }) };
   } else {
     const gateway = new MockGateway(resolve(process.cwd(), '.data/mock-db.json'), resolve(process.cwd(), '.data/soal.json'));
-    cached = { mode: 'mock', handlers: createHandlers({ gateway, tokenSecret, statusCacheMs: 0 }) };
+    cached = { mode: 'mock', handlers: createHandlers({ gateway, tokenSecret, statusCacheMs: 0, reportKey: process.env.LAPORAN_KEY }) };
   }
   return cached;
 }

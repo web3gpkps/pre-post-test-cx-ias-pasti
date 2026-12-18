@@ -27,6 +27,9 @@ export interface Attempt {
   skor: number;
 }
 
+/** Satu baris laporan (kolom view `laporan`). */
+export type ReportRow = Record<string, string | number | null>;
+
 /** Gerbang ke database. Implementasi: Supabase (produksi) atau berkas JSON (lokal). */
 export interface Gateway {
   getProgress(nip: string): Promise<Progress | null>;
@@ -39,6 +42,8 @@ export interface Gateway {
   getQuiz(): Promise<QuizItem[]>;
   /** Simpan hasil satu tahap. Pertama menang: kirim ulang mengembalikan hasil yang sudah tersimpan. */
   saveAttempt(nip: string, stage: 'pre' | 'post', answers: number[], result: Attempt): Promise<Attempt>;
+  /** Seluruh peserta untuk laporan admin, urut waktu mulai. */
+  getReport(): Promise<ReportRow[]>;
   /** Peserta lain yang No Pegawai-nya berkerabat (6 digit terakhir vs lengkap). */
   findRelated(nip: string): Promise<Progress[]>;
 }

@@ -1,3 +1,4 @@
+import { createHash, timingSafeEqual } from 'node:crypto';
 import { z } from 'zod';
 import {
   MSG_MISMATCH,
@@ -10,12 +11,13 @@ import {
 } from '../src/domain/identity.js';
 import { deriveStage, type Stage } from '../src/domain/stage.js';
 import { issueToken, verifyToken } from '../src/domain/token.js';
-import { GatewayUnavailable, type Gateway, type Progress, type QuizItem, type Scores } from './gateway.js';
+import { GatewayUnavailable, type Gateway, type Progress, type QuizItem, type ReportRow, type Scores } from './gateway.js';
 
 export interface ApiRequest {
   method: string;
   headers: Record<string, string | undefined>;
   body: unknown;
+  query?: Record<string, string>;
 }
 export interface ApiResponse {
   status: number;
@@ -26,6 +28,8 @@ export interface ApiResponse {
 export interface Deps {
   gateway: Gateway;
   tokenSecret: string;
+  /** Kunci laporan untuk Google Sheet (IMPORTDATA). Kosong = endpoint laporan mati. */
+  reportKey?: string;
   now?: () => number;
   statusCacheMs?: number;
 }
@@ -39,6 +43,7 @@ const unavailable = () =>
   problem(503, 'Layanan sedang sibuk. Coba lagi sebentar.', { retryAfter: 5 });
 
 const QUIZ_TTL_MS = 10 * 60_000;
+const REPORT_TTL_MS = 5 * 60_000;
 
 export function createHandlers(deps: Deps) {
   const now = deps.now ?? Date.now;
@@ -270,5 +275,47 @@ export function createHandlers(deps: Deps) {
     }
   }
 
-  return { session, lookup, resume, status, materiDone, quiz: quizHandler, submit };
+  const REPORT_COLS = [
+    'nip', 'nama', 'unit', 'station', 'kode_cabang', 'hp', 'mulai_at', 'materi_at',
+    'benar_pre', 'skor_pre', 'benar_post', 'skor_post', 'selisih', 'tahap',
+  ];
+  const REPORT_HEAD = [
+    'No Pegawai', 'Nama', 'Unit', 'Station', 'Kode Cabang', 'No HP', 'Mulai', 'Selesai Materi',
+    'Benar Pre', 'Skor Pre', 'Benar Post', 'Skor Post', 'Selisih', 'Tahap',
+  ];
+  /** Sel teks aman untuk Sheet: tolak awalan rumus (= + - @), kutip bila perlu. */
+  const cell = (v: unknown): string => {
+    if (v === null || v === undefined) return '';
+    let t = String(v);
+    if (/^[=+\-@\t\r]/.test(t) && typeof v === 'string') t = `'${t}`;
+    return /[",\n\r]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t;
+  };
+  let reportCache: { at: number; value: Promise<ReportRow[]> } | undefined;
+  const sha = (x: string) => createHash('sha256').update(x).digest();
+
+  /** CSV seluruh peserta untuk Google Sheet: =IMPORTDATA("…/api/laporan?key=…"). 404 bila kunci salah. */
+  async function laporan(req: ApiRequest): Promise<ApiResponse> {
+    if (req.method !== 'GET') return problem(405, 'Method tidak diizinkan');
+    const given = req.query?.key ?? '';
+    if (!deps.reportKey || !timingSafeEqual(sha(given), sha(deps.reportKey))) return problem(404, 'Tidak ditemukan');
+    try {
+      // Cache 5 menit dan gabung permintaan bersamaan: Google bisa memuat ulang rumus berkali-kali.
+      if (!reportCache || now() - reportCache.at >= REPORT_TTL_MS) {
+        const value = deps.gateway.getReport();
+        reportCache = { at: now(), value };
+        value.catch(() => {
+          reportCache = undefined;
+        });
+      }
+      const rows = await reportCache.value;
+      const lines = [REPORT_HEAD.map(cell).join(',')];
+      for (const r of rows) lines.push(REPORT_COLS.map((c) => cell(r[c])).join(','));
+      return { status: 200, headers: { 'Content-Type': 'text/csv; charset=utf-8' }, body: lines.join('\n') + '\n' };
+    } catch (e) {
+      if (e instanceof GatewayUnavailable) return unavailable();
+      throw e;
+    }
+  }
+
+  return { session, lookup, resume, status, materiDone, quiz: quizHandler, submit, laporan };
 }

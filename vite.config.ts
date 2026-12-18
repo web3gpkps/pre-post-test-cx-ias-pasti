@@ -22,6 +22,7 @@ function localApi(): Plugin {
           '/api/materi-done': h.materiDone,
           '/api/quiz': h.quiz,
           '/api/submit': h.submit,
+          '/api/laporan': h.laporan,
         };
         const route = routes[path];
         if (!route) return next();

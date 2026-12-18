@@ -188,6 +188,46 @@ describe('masuk dengan No Pegawai saja', () => {
   });
 });
 
+describe('laporan untuk Google Sheet', () => {
+  const rep = (key?: string, method = 'GET'): ApiRequest => ({ method, headers: {}, body: undefined, query: key === undefined ? {} : { key } });
+  const hr = () => createHandlers({ gateway: gw, tokenSecret: 's', statusCacheMs: 0, reportKey: 'kunci-rahasia' });
+  it('mati bila kunci tidak diatur, 404 bila kunci salah', async () => {
+    expect((await h.laporan(rep('apa-saja'))).status).toBe(404);
+    expect((await hr().laporan(rep('salah'))).status).toBe(404);
+    expect((await hr().laporan(rep())).status).toBe(404);
+  });
+  it('CSV berisi skor pre, post, selisih dari data yang sama', async () => {
+    const r0 = await toMateri([1, 0, 3, wrong(2)]); // 75
+    const m = (await h.materiDone(post({}, r0.token))).body as Sub;
+    await submitPost(m.token, KEY); // 100
+    const r = await hr().laporan(rep('kunci-rahasia'));
+    expect(r.status).toBe(200);
+    expect(r.headers?.['Content-Type']).toContain('text/csv');
+    const [head, row] = (r.body as string).trim().split('\n');
+    expect(head).toContain('Skor Pre');
+    expect(row).toContain(',75,');
+    expect(row).toContain(',100,25,selesai');
+  });
+  it('cache 5 menit: banyak permintaan laporan hanya satu panggilan ke database', async () => {
+    let calls = 0;
+    const counting = { ...gw, getReport: () => { calls++; return gw.getReport(); } } as unknown as Gateway;
+    let t = 0;
+    const hc = createHandlers({ gateway: counting, tokenSecret: 's', reportKey: 'k', now: () => t });
+    await Promise.all([1, 2, 3, 4, 5].map(() => hc.laporan(rep('k'))));
+    t += 60_000;
+    await hc.laporan(rep('k'));
+    expect(calls).toBe(1);
+    t += 5 * 60_000;
+    await hc.laporan(rep('k'));
+    expect(calls).toBe(2);
+  });
+  it('sel berawalan rumus dinetralkan', async () => {
+    await gw.createProgress({ ...full, kodeCabang: '', nip: '654321', nama: '=HYPERLINK("x")' }, 'x');
+    const csv = (await hr().laporan(rep('kunci-rahasia'))).body as string;
+    expect(csv).toContain(`"'=HYPERLINK(""x"")"`);
+  });
+});
+
 describe('keamanan', () => {
   it('menolak tanpa token dan token palsu', async () => {
     expect((await h.status(get())).status).toBe(401);
@@ -210,6 +250,7 @@ describe('degradasi', () => {
       getState: async () => { throw new GatewayUnavailable(); },
       getQuiz: async () => { throw new GatewayUnavailable(); },
       saveAttempt: async () => { throw new GatewayUnavailable(); },
+      getReport: async () => { throw new GatewayUnavailable(); },
     };
     const hd = createHandlers({ gateway: down, tokenSecret: 's' });
     expect((await hd.session(post(full))).status).toBe(503);
@@ -226,6 +267,7 @@ describe('degradasi', () => {
       findRelated: (n) => base.findRelated(n),
       getQuiz: () => base.getQuiz(),
       saveAttempt: (a, b, c, d) => base.saveAttempt(a, b, c, d),
+      getReport: () => base.getReport(),
     };
     let t = 1000;
     const hc = createHandlers({ gateway: counting, tokenSecret: 's', now: () => t, statusCacheMs: 5000 });

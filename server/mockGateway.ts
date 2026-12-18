@@ -1,7 +1,7 @@
 import { mkdirSync, readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { nipRelated, type Identity } from '../src/domain/identity.js';
-import { GatewayUnavailable, type Attempt, type Gateway, type Progress, type QuizItem, type Scores } from './gateway.js';
+import { GatewayUnavailable, type Attempt, type Gateway, type Progress, type QuizItem, type ReportRow, type Scores } from './gateway.js';
 
 interface Db {
   progress: Record<string, Progress>;
@@ -72,6 +72,21 @@ export class MockGateway implements Gateway {
     const pre = db.pre[nip];
     const post = db.post[nip];
     return { pre: !!pre, post: !!post, skorPre: pre?.skor, skorPost: post?.skor };
+  }
+
+  async getReport(): Promise<ReportRow[]> {
+    const db = this.load();
+    return Object.values(db.progress).map((p) => {
+      const pre = db.pre[p.nip];
+      const post = db.post[p.nip];
+      return {
+        nip: p.nip, nama: p.nama, unit: p.unit, station: p.station, kode_cabang: p.kodeCabang ?? '', hp: p.hp,
+        mulai_at: p.mulaiAt, materi_at: p.materiAt ?? null,
+        benar_pre: pre?.benar ?? null, skor_pre: pre?.skor ?? null, benar_post: post?.benar ?? null, skor_post: post?.skor ?? null,
+        selisih: pre && post ? Math.round((post.skor - pre.skor) * 100) / 100 : null,
+        tahap: post ? 'selesai' : p.materiAt ? 'post test' : pre ? 'materi' : 'pre test',
+      };
+    });
   }
 
   async getQuiz(): Promise<QuizItem[]> {
