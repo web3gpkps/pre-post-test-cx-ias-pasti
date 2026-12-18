@@ -23,6 +23,7 @@ function localApi(): Plugin {
           '/api/quiz': h.quiz,
           '/api/submit': h.submit,
           '/api/laporan': h.laporan,
+          '/api/ulang': h.restart,
         };
         const route = routes[path];
         if (!route) return next();

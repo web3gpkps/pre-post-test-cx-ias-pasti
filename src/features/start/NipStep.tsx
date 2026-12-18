@@ -47,16 +47,38 @@ export function NipStep({ initial = '', onNew, onResult, onBack }: Props) {
     onResult(found);
   }
 
+  /** Sudah pernah selesai: peserta memilih melihat hasil atau mengulang tes dari awal. */
+  async function retest() {
+    if (!found) return;
+    setBusy(true);
+    setError('');
+    try {
+      const r = await api.restart(found.token);
+      saveResume({ nip: nip.trim() });
+      onResult(r);
+    } catch (e) {
+      setError(e instanceof ApiError ? e.message : 'Terjadi kesalahan. Coba lagi.');
+      setBusy(false);
+    }
+  }
+
   if (hint !== null) {
+    const finished = found?.stage === 'done';
     return (
       <section className="card tally">
         <h1>Ini Anda?</h1>
         <p className="sub">No Pegawai <b>{nip.trim()}</b> sudah terdaftar atas nama:</p>
         <p className="who">{hint || '(tanpa nama)'}</p>
         {error && <p className="banner err" role="alert">{error}</p>}
-        <button className="btn primary" onClick={confirm}>
-          Ya, lanjutkan
+        {finished && <p className="banner ok">Anda sudah menyelesaikan pre test, materi, dan post test.</p>}
+        <button className="btn primary" onClick={confirm} disabled={busy}>
+          {finished ? 'Ya, lihat hasil saya' : 'Ya, lanjutkan'}
         </button>
+        {finished && (
+          <button className="btn" onClick={() => void retest()} disabled={busy}>
+            {busy ? 'Menyiapkan…' : 'Testing Ulang'}
+          </button>
+        )}
         <button className="btn link" onClick={() => { setHint(null); setFound(null); setError(''); }}>
           Bukan saya, ganti No Pegawai
         </button>

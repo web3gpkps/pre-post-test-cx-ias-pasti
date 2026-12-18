@@ -4,6 +4,8 @@ export interface Progress extends Identity {
   namaNorm: string;
   mulaiAt: string;
   materiAt?: string;
+  /** Putaran ke-berapa (1 = asli, 2 dst. = testing ulang oleh orang yang sama). */
+  putaran: number;
 }
 
 export interface Scores {
@@ -36,6 +38,8 @@ export interface Gateway {
   /** Upsert: pertama menang, tidak menimpa identitas yang sudah ada. */
   createProgress(identity: Identity, namaNorm: string): Promise<Progress>;
   markMateri(nip: string): Promise<Progress>;
+  /** Mulai putaran baru bila putaran berjalan sudah selesai; bila belum, tidak berbuat apa-apa. */
+  restart(nip: string): Promise<Progress>;
   getScores(nip: string): Promise<Scores>;
   /** Progress + skor dalam SATU panggilan (null bila belum terdaftar). */
   getState(nip: string): Promise<{ progress: Progress; scores: Scores } | null>;

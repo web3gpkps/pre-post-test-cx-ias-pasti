@@ -188,6 +188,64 @@ describe('masuk dengan No Pegawai saja', () => {
   });
 });
 
+/** Peserta menyelesaikan satu putaran penuh dan mengembalikan token tahap 'done'. */
+async function finishRound(token: string, pre = KEY, postAns = KEY) {
+  const a = await submitPre(token, pre);
+  const m = (await h.materiDone(post({}, a.token))).body as Sub;
+  return submitPost(m.token, postAns);
+}
+
+describe('testing ulang', () => {
+  it('setelah selesai bisa mengulang: kembali ke pre, hasil lama tetap, data baru terpisah', async () => {
+    const s = await start();
+    const done = await finishRound(s.token, [1, 0, 0, 0], KEY); // 50 → 100
+    expect(done.stage).toBe('done');
+    const r = await h.restart(post({}, done.token));
+    expect(r.status).toBe(200);
+    expect(r.body).toMatchObject({ stage: 'pre' });
+    expect((await gw.getProgress('123456'))?.putaran).toBe(2);
+    // putaran 2: skor baru terpisah dari putaran 1
+    const s2 = r.body as Sub;
+    const d2 = await finishRound(s2.token, KEY, [wrong(1), wrong(0), 3, 2]); // 100 → 50
+    expect(d2.stage).toBe('done');
+    const st = (await h.status(get(d2.token))).body as { skorPre: number; skorPost: number };
+    expect(st).toMatchObject({ skorPre: 100, skorPost: 50 });
+    const rows = await gw.getReport();
+    expect(rows).toHaveLength(2);
+    expect(rows.map((x) => [x.putaran, x.skor_pre, x.skor_post])).toEqual([[1, 50, 100], [2, 100, 50]]);
+    expect(rows[0]!.penanda).toBe('Data asli');
+    expect(String(rows[1]!.penanda)).toContain('Testing ulang ke-1');
+    expect(rows.every((x) => x.nip === '123456' && x.nama === 'Budi Santoso')).toBe(true);
+  });
+  it('belum selesai: tidak membuat putaran baru (tidak ada jalan pintas)', async () => {
+    const s = await start();
+    const r = await h.restart(post({}, s.token));
+    expect(r.body).toMatchObject({ stage: 'pre' });
+    expect((await gw.getProgress('123456'))?.putaran).toBe(1);
+  });
+  it('ketuk ganda hanya membuat satu putaran baru', async () => {
+    const s = await start();
+    const done = await finishRound(s.token);
+    await h.restart(post({}, done.token));
+    const again = await h.restart(post({}, done.token));
+    expect(again.body).toMatchObject({ stage: 'pre' });
+    expect((await gw.getProgress('123456'))?.putaran).toBe(2);
+  });
+  it('maksimal 10 putaran', async () => {
+    let t = (await start()).token;
+    for (let i = 0; i < 12; i++) {
+      const d = await finishRound(t);
+      const r = (await h.restart(post({}, d.token))).body as Sub;
+      t = r.token;
+      if (r.stage === 'done') break;
+    }
+    expect((await gw.getProgress('123456'))?.putaran).toBe(10);
+  });
+  it('wajib token', async () => {
+    expect((await h.restart(post({}))).status).toBe(401);
+  });
+});
+
 describe('laporan untuk Google Sheet', () => {
   const rep = (key?: string, method = 'GET'): ApiRequest => ({ method, headers: {}, body: undefined, query: key === undefined ? {} : { key } });
   const hr = () => createHandlers({ gateway: gw, tokenSecret: 's', statusCacheMs: 0, reportKey: 'kunci-rahasia' });
@@ -251,6 +309,7 @@ describe('degradasi', () => {
       getQuiz: async () => { throw new GatewayUnavailable(); },
       saveAttempt: async () => { throw new GatewayUnavailable(); },
       getReport: async () => { throw new GatewayUnavailable(); },
+      restart: async () => { throw new GatewayUnavailable(); },
     };
     const hd = createHandlers({ gateway: down, tokenSecret: 's' });
     expect((await hd.session(post(full))).status).toBe(503);
@@ -268,6 +327,7 @@ describe('degradasi', () => {
       getQuiz: () => base.getQuiz(),
       saveAttempt: (a, b, c, d) => base.saveAttempt(a, b, c, d),
       getReport: () => base.getReport(),
+      restart: (n) => base.restart(n),
     };
     let t = 1000;
     const hc = createHandlers({ gateway: counting, tokenSecret: 's', now: () => t, statusCacheMs: 5000 });

@@ -54,6 +54,11 @@ export class SupabaseGateway implements Gateway {
     if (!p) throw new Error('progress tidak ada');
     return p;
   }
+  async restart(nip: string) {
+    const p = await this.rpc<Progress | null>('portal_ulang', { p_nip: nip });
+    if (!p) throw new Error('progress tidak ada');
+    return p;
+  }
   findRelated(nip: string) {
     return this.rpc<Progress[]>('portal_related', { p_nip: nip });
   }

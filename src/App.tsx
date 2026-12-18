@@ -139,7 +139,7 @@ export function App() {
           }}
         />
       )}
-      {view.name === 'done' && <Done token={token} />}
+      {view.name === 'done' && <Done token={token} onRestart={route} />}
     </Shell>
   );
 }

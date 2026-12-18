@@ -103,6 +103,8 @@ export const api = {
   quiz: (token: string) => request<QuizResult>('/api/quiz', { token }),
   submit: (token: string, stage: 'pre' | 'post', answers: number[]) =>
     withRetry(() => request<SubmitResult>('/api/submit', { method: 'POST', body: JSON.stringify({ stage, answers }), token })),
+  restart: (token: string) =>
+    withRetry(() => request<SessionResult>('/api/ulang', { method: 'POST', body: '{}', token })),
   materiDone: (token: string) =>
     withRetry(() => request<MateriResult>('/api/materi-done', { method: 'POST', body: '{}', token })),
 };

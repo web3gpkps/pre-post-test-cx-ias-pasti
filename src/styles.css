@@ -171,3 +171,8 @@ p { margin: .4rem 0; }
   .fs-go.next { background: var(--mint); }
   .fs-stage { padding-bottom: 8px; }
 }
+
+.banner.ok { background: #eef8f1; border: 1px solid #b9dfc6; margin: 0 0 12px; }
+.redo-link { display: block; margin: 22px auto 0; padding: 10px 16px; min-height: 44px; background: none; border: 0; color: #0a6cff; font-size: 1.1rem; font-weight: 700; cursor: pointer; text-decoration: underline; text-underline-offset: 4px; }
+.redo-link:hover { color: #0050d0; }
+.redo { margin-top: 18px; padding: 0 4px; }

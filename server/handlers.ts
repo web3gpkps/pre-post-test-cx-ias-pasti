@@ -214,6 +214,33 @@ export function createHandlers(deps: Deps) {
     }
   }
 
+  /**
+   * Testing ulang: hanya setelah satu putaran selesai. Membuka putaran baru untuk No Pegawai yang sama
+   * (hasil lama tetap tersimpan dan ditandai di laporan). Ketuk ganda aman: tidak membuat putaran kedua.
+   */
+  async function restart(req: ApiRequest): Promise<ApiResponse> {
+    if (req.method !== 'POST') return problem(405, 'Method tidak diizinkan');
+    const claims = bearer(req);
+    if (!claims) return problem(401, 'Sesi tidak valid. Masuk lagi.');
+    try {
+      invalidate(claims.nip);
+      const s = await state(claims.nip);
+      if (!s) return problem(401, 'Sesi tidak valid. Masuk lagi.');
+      if (stageOf(s.progress, s.scores) !== 'done') {
+        // Belum selesai (atau sudah diulang): tidak ada yang diulang, kembalikan keadaan terkini.
+        return stageResponse(s.progress, stageOf(s.progress, s.scores));
+      }
+      const p = await deps.gateway.restart(claims.nip);
+      invalidate(claims.nip);
+      const fresh = await state(claims.nip);
+      console.log(`[restart] nip=${maskNip(claims.nip)} putaran=${p.putaran}`);
+      return stageResponse(p, fresh ? stageOf(fresh.progress, fresh.scores) : 'pre');
+    } catch (e) {
+      if (e instanceof GatewayUnavailable) return unavailable();
+      throw e;
+    }
+  }
+
   /** Soal tahap berjalan, TANPA kunci jawaban. */
   async function quizHandler(req: ApiRequest): Promise<ApiResponse> {
     if (req.method !== 'GET') return problem(405, 'Method tidak diizinkan');
@@ -276,11 +303,11 @@ export function createHandlers(deps: Deps) {
   }
 
   const REPORT_COLS = [
-    'nip', 'nama', 'unit', 'station', 'kode_cabang', 'hp', 'mulai_at', 'materi_at',
+    'nip', 'nama', 'unit', 'station', 'kode_cabang', 'hp', 'putaran', 'penanda', 'mulai_at', 'materi_at',
     'benar_pre', 'skor_pre', 'benar_post', 'skor_post', 'selisih', 'tahap',
   ];
   const REPORT_HEAD = [
-    'No Pegawai', 'Nama', 'Unit', 'Station', 'Kode Cabang', 'No HP', 'Mulai', 'Selesai Materi',
+    'No Pegawai', 'Nama', 'Unit', 'Station', 'Kode Cabang', 'No HP', 'Putaran', 'Penanda', 'Mulai', 'Selesai Materi',
     'Benar Pre', 'Skor Pre', 'Benar Post', 'Skor Post', 'Selisih', 'Tahap',
   ];
   /** Sel teks aman untuk Sheet: tolak awalan rumus (= + - @), kutip bila perlu. */
@@ -317,5 +344,5 @@ export function createHandlers(deps: Deps) {
     }
   }
 
-  return { session, lookup, resume, status, materiDone, quiz: quizHandler, submit, laporan };
+  return { session, lookup, resume, status, materiDone, quiz: quizHandler, submit, laporan, restart };
 }
